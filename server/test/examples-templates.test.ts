@@ -997,7 +997,9 @@ describe('Snowflake – data volume and newest data point (0.27.0)', () => {
     );
     expect(sent[0]!.bindings).toEqual(['', '']);
     expect(sent.at(-1)!.bindings).toEqual(['ETL', 'ETL']);
-    expect(snowflakeStatements().some((x) => /ACCOUNT_USAGE/i.test(x.sql))).toBe(false);
+    // the template's statements: Steward's own background reads (costs, data product consumers) are tagged /* steward:… */
+    // and may run against the same demo account meanwhile
+    expect(snowflakeStatements().some((x) => !x.sql.trimStart().startsWith('/* steward:') && /ACCOUNT_USAGE/i.test(x.sql))).toBe(false);
   });
 
   it('data volume: a database that does not exist is named, the others are read', async () => {
