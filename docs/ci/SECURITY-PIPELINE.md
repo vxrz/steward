@@ -231,7 +231,7 @@ access_.
 
 ## Accepted findings (state of the last review)
 
-Reviewed 2026-10-22 with the tool versions pinned in `install-tools.sh`; updated for 0.11.0 (the Vitest ignores are gone: Vitest is at 5, the advisories no longer apply) and on 2026-11-11 (the `glob`, `minimatch` and `@azure/msal-node` ignores are gone: `overrides` in `package.json` take the fixed releases, see the changelog). Every ignore in `osv-scanner.toml` has its reason and expiry date there; it has none at the moment.
+Reviewed 2026-10-22 with the tool versions pinned in `install-tools.sh`; updated for 0.11.0 (the Vitest ignores are gone: Vitest is at 5, the advisories no longer apply) and on 2026-11-11 (the `glob`, `minimatch` and `@azure/msal-node` ignores are gone: `overrides` in `package.json` take the fixed releases, see the changelog). On 2026-12-03 the `glob`, `minimatch` and `ws` advisories were fixed by updates, and the `cross-spawn` advisory (dev only, Windows) was accepted until its fix is two weeks old. Every ignore in `osv-scanner.toml` has its reason and expiry date there.
 
 | Tool              | Finding                                                                                                                                        | Decision                                                                                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -244,11 +244,11 @@ Reviewed 2026-10-22 with the tool versions pinned in `install-tools.sh`; updated
 once every package that pulls it in requires the fixed release itself (`npm ls <package>`
 shows no `overridden`).
 
-| Override                 | Fixes                        | Pulled in by                                                        | Remove when                                                                           |
-| ------------------------ | ---------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `@azure/msal-node` 7.1.2 | GHSA-xcx6-jx8p-x3h5 (6.0.1)  | `tedious` → `@azure/identity` 4.14.0 (`^6.0.0`)                     | `@azure/identity` 4.14.1 or later (it requires `^7.1.0`; the only other change)       |
-| `glob` 14.0.3            | GHSA-3g3m-2fjr-6pw4 (13.0.6) | `@fastify/static` (`^13.0.0`)                                       | `@fastify/static` 10.1.9 or later (requires `glob` `^14.0.0`)                         |
-| `minimatch` 11.0.3       | GHSA-g3hv-75wg-m249 (10.2.6) | `glob`, ESLint, `@eslint/config-array`, `typescript-eslint` (`^10`) | ESLint and typescript-eslint require `minimatch` 11 (they use only `Minimatch#match`) |
+| Override                 | Fixes                                                                                                | Pulled in by                                                        | Remove when                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `@azure/msal-node` 7.1.2 | GHSA-xcx6-jx8p-x3h5 (6.0.1)                                                                          | `tedious` → `@azure/identity` 4.14.0 (`^6.0.0`)                     | `@azure/identity` 4.14.1 or later (it requires `^7.1.0`; the only other change)                    |
+| `glob` 14.0.6            | GHSA-3g3m-2fjr-6pw4 (13.0.6), GHSA-qxr8-q827-836c (14.0.3)                                           | `@fastify/static` (`^13.0.0`)                                       | `@fastify/static` 10.1.9 or later (requires `glob` `^14.0.6`)                                      |
+| `minimatch` 11.0.8       | GHSA-g3hv-75wg-m249 (10.2.6), GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75 (11.0.3) | `glob`, ESLint, `@eslint/config-array`, `typescript-eslint` (`^10`) | ESLint and typescript-eslint require `minimatch` 11.0.8 or later (they use only `Minimatch#match`) |
 
 Fixed during the review: AES-GCM decryption without a fixed tag length
 (`vault.ts`), unpinned actions and base image, persisted checkout credentials,

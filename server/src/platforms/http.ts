@@ -776,14 +776,16 @@ async function awsCredentials(p: Platform, secrets: Record<string, string>, sign
     const r = await rawRequest(p, {
       method: 'POST',
       url,
-      headers: { 'content-type': 'application/x-www-form-urlencoded; charset=utf-8' },
+      headers: { 'content-type': 'application/x-www-form-urlencoded; charset=utf-8', accept: 'text/xml' },
       body: form,
       bodyType: 'text',
       rawText: true,
       sign: async (req) => signRequest(req, { region: aws.region, service: 'sts', credentials: base }),
     });
     const creds = typeof r.body === 'string' ? parseAssumeRole(r.body) : null;
-    if (!r.ok || !creds) throw new Error(`AssumeRole of ${roleArn} failed with HTTP ${r.status}: ${short(r.body)}`);
+    if (!r.ok) throw new Error(`AssumeRole of ${roleArn} failed with HTTP ${r.status}: ${short(r.body)}`);
+    // STS granted the role, but the answer has no credentials Steward can read: no hint about permissions or trust
+    if (!creds) throw new Error(`STS answered AssumeRole of ${roleArn} without readable credentials (HTTP ${r.status}): ${short(r.body)}`);
     if (current()) awsCache.set(identityKey(p), { ...creds, fetchedAt: Date.now() });
     return creds;
   });

@@ -350,7 +350,8 @@ export async function mockPlatform(app: FastifyInstance): Promise<void> {
       body: typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? ''),
     }),
   });
-  // /mock/aws/sts: AssumeRole like AWS STS answers it (XML), for a request signed with the demo access key (#114)
+  // /mock/aws/sts: AssumeRole like AWS STS answers it, for a request signed with the demo access key (#114):
+  // JSON when the request accepts JSON and not XML, with the expiry in seconds since 1970; XML otherwise
   app.post('/aws/sts', async (req, reply) => {
     const auth = String(req.headers.authorization ?? '');
     const form = (req.body ?? {}) as Record<string, string>;
@@ -358,6 +359,22 @@ export async function mockPlatform(app: FastifyInstance): Promise<void> {
       return reply.code(403).send('<Error><Code>SignatureDoesNotMatch</Code></Error>');
     if (form.Action !== 'AssumeRole') return reply.code(400).send('<Error><Code>InvalidAction</Code></Error>');
     const role = String(form.RoleArn ?? '');
+    const accept = String(req.headers.accept ?? '');
+    if (/json/i.test(accept) && !/xml/i.test(accept))
+      return reply.type('application/json').send({
+        AssumeRoleResponse: {
+          AssumeRoleResult: {
+            AssumedRoleUser: { Arn: `arn:aws:sts::123456789012:assumed-role/${role.split('/').pop() ?? ''}/steward`, AssumedRoleId: 'AROADEMOEXAMPLE:steward' },
+            Credentials: {
+              AccessKeyId: 'ASIATEMPDEMO',
+              SecretAccessKey: 'tempSecretDemo',
+              SessionToken: `session-${role.split('/').pop() ?? ''}`,
+              Expiration: Math.floor(Date.now() / 1000) + 3600,
+            },
+          },
+          ResponseMetadata: { RequestId: '00000000-0000-4000-8000-000000000000' },
+        },
+      });
     return reply.type('text/xml').send(
       // nosemgrep: javascript.express.security.injection.raw-html-format.raw-html-format -- XML of a dev/demo-only mock, every request value XML-escaped (numbers and fixed demo values aside); not HTML
       `<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>ASIATEMPDEMO</AccessKeyId><SecretAccessKey>tempSecretDemo</SecretAccessKey><SessionToken>session-${escapeXml(role.split('/').pop() ?? '')}</SessionToken><Expiration>${new Date(Date.now() + 3600_000).toISOString()}</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>`,

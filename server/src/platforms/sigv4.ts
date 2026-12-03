@@ -96,18 +96,36 @@ export function signRequest(
   r.headers.authorization = `AWS4-HMAC-SHA256 Credential=${o.credentials.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 }
 
-/** The temporary credentials in an STS AssumeRole answer (XML). */
-export function parseAssumeRole(xml: string): (AwsCredentials & { expiration: number }) | null {
+/**
+ * The temporary credentials in an STS AssumeRole answer. STS answers in XML, or in JSON when the request
+ * accepts JSON; there `Credentials.Expiration` is a number of seconds since 1970 instead of a date string.
+ */
+export function parseAssumeRole(body: string): (AwsCredentials & { expiration: number }) | null {
+  const text = body.trim();
+  if (text.startsWith('{')) {
+    let c: Record<string, unknown> | undefined;
+    try {
+      const j = JSON.parse(text) as { AssumeRoleResponse?: { AssumeRoleResult?: { Credentials?: Record<string, unknown> } } };
+      c = j.AssumeRoleResponse?.AssumeRoleResult?.Credentials;
+    } catch {
+      return null;
+    }
+    if (!c) return null;
+    const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    const e = c.Expiration;
+    const expiration = typeof e === 'number' ? e * 1000 : typeof e === 'string' ? (/^\d+(\.\d+)?$/.test(e) ? Number(e) * 1000 : Date.parse(e)) : NaN;
+    return credentials(str(c.AccessKeyId), str(c.SecretAccessKey), str(c.SessionToken), expiration);
+  }
   const tag = (name: string) => {
     const open = `<${name}>`;
-    const from = xml.indexOf(open);
+    const from = text.indexOf(open);
     if (from < 0) return null;
-    const to = xml.indexOf(`</${name}>`, from);
-    return to < 0 ? null : xml.slice(from + open.length, to).trim();
+    const to = text.indexOf(`</${name}>`, from);
+    return to < 0 ? null : text.slice(from + open.length, to).trim();
   };
-  const accessKeyId = tag('AccessKeyId');
-  const secretAccessKey = tag('SecretAccessKey');
-  const sessionToken = tag('SessionToken');
-  const expiration = Date.parse(tag('Expiration') ?? '');
+  return credentials(tag('AccessKeyId'), tag('SecretAccessKey'), tag('SessionToken'), Date.parse(tag('Expiration') ?? ''));
+}
+
+function credentials(accessKeyId: string | null, secretAccessKey: string | null, sessionToken: string | null, expiration: number) {
   return accessKeyId && secretAccessKey && sessionToken && Number.isFinite(expiration) ? { accessKeyId, secretAccessKey, sessionToken, expiration } : null;
 }

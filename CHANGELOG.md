@@ -6,6 +6,20 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-03
+
+Steward 0.32.1 fixes AWS roles: with _Assume role_ set, the connection test and every read failed with "AssumeRole … failed with HTTP 200", although AWS had granted the role. Backups and exports to an S3 bucket with default Object Lock retention work: S3 refused their uploads without a checksum. The restore test downloads a large backup in parts: a 14 GB backup ran into the request timeout. It updates `ws`, `minimatch` and `glob` for new advisories and adds the upgrade fixture of 0.32.0. No database migrations.
+
+### Fixed
+
+- **AWS roles** (`aws_sigv4` with a role ARN): STS answers `AssumeRole` in JSON when the request accepts JSON, as Steward's requests do, and Steward read only the XML answer. It now reads both – in JSON the expiry of the credentials is a number of seconds since 1970 – and asks STS for XML. An answer without readable credentials is reported as such, no longer with the hint about `sts:AssumeRole` and the trust policy. Nothing changes on the AWS side. The demo STS answers in JSON as well when a request accepts JSON.
+- **Restore test of a large backup**: the download of the backup was one request, and the platform's request timeout (60 seconds by default) covered all of it – a 14 GB backup failed with "GET … failed: timeout", and a retry started again from the beginning. The restore test now downloads in ranged parts of `SM_BACKUP_PART_BYTES` (16 MiB), as the upload does; the timeout and the retries apply to one part, and every part must come from the same version of the object (`If-Match`). The demo S3 serves ranges.
+- **Backups and exports to a bucket with S3 Object Lock retention**: with a default retention on the bucket, S3 requires a checksum on every upload and refused Steward's (`InvalidRequest: Missing required header for this request: Content-MD5 OR x-amz-checksum-*`, on the first part of a multipart upload). Steward now sends `Content-MD5` with every `PutObject` and every `UploadPart`, so S3 also checks that each upload arrived intact. Default retention can stay on. The demo S3 refuses uploads without a checksum in its Object Lock buckets, and a wrong `Content-MD5` in every bucket.
+
+### Security
+
+- **Advisories in dependencies fixed** ([docs/ci/SECURITY-PIPELINE.md](docs/ci/SECURITY-PIPELINE.md#security-overrides)): `ws` 8.22.0 → 8.23.0 ([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), high: unbounded automatic pong responses; used by the MQTT client and the demo MQTT broker), `minimatch` 11.0.3 → 11.0.8 ([GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw), high, and two moderate advisories) and `glob` 14.0.3 → 14.0.6 ([GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c), moderate), the last two through the `overrides` in `package.json`. `cross-spawn` 7.0.6 ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m): batch files on Windows) is used only by development tools and is accepted until 2026-12-12, when its fix is two weeks old.
+
 ## [0.32.0] - 2026-11-26
 
 Steward 0.32.0 is a maintenance release. The OpenAPI document no longer depends on the version of the schema compiler, which unblocks the pending dependency updates; Dependabot holds back the OpenTelemetry API 1.10 and the OTLP exporter 0.300 until the move to the OpenTelemetry SDK 3, because with the current SDK they stop traces from being recorded. The review section of AGENTS.md is now called _Review guidelines_ for automatic reviewers, the upgrade fixture script works with 0.31 and later, and the release adds the upgrade fixture of 0.31.0.
@@ -1788,7 +1802,8 @@ The first public version.
 - Monitors adopt the same policies: http/tcp/ping checks and webhook/Zabbix outputs are subject to the outbound policy (DNS-pinned; raw `host:port` checks need an explicit allow-list entry such as an IP/CIDR and are not inferred from platform origins); monitor http checks follow redirects manually and drop custom headers cross-origin; check error messages no longer echo the upstream response body; the guarded expression evaluation bounds condition/heartbeat/freshness expressions (CPU, memory via a `$pad` cap, and regex time); and gateway heartbeat batches share a global evaluation-concurrency cap (`SM_MONITOR_EVAL_CONCURRENCY`).
 - Semgrep findings triaged (all rule sets of the CI job, see [docs/ci/SECURITY-PIPELINE.md](docs/ci/SECURITY-PIPELINE.md#semgrep-triage)): the dev, PostgreSQL-test and install-script helpers start npm without a shell, also on Windows (`scripts/npm-command.mjs`); monitor-gateway key patterns (glob) and the API path editor match without regular expressions built from configured data; translation lookups ignore inherited properties; the CI gate also blocks HIGH/CRITICAL findings; SARIF uploads get the `actions: read` permission they need.
 
-[Unreleased]: https://github.com/vxrz/steward/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/vxrz/steward/compare/v0.32.1...HEAD
+[0.32.1]: https://github.com/vxrz/steward/compare/v0.32.0...v0.32.1
 [0.32.0]: https://github.com/vxrz/steward/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/vxrz/steward/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/vxrz/steward/compare/v0.29.0...v0.30.0

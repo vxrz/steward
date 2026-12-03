@@ -8,7 +8,9 @@ import { escapeXml } from '../platforms/xml.js';
  * PUT/GET/DELETE of objects, ListObjectsV2 and multipart uploads. Every request must be signed with AWS SigV4 for the
  * demo key AKIADEMOEXAMPLE / demoSecretKey (service s3): the mock recomputes the signature from the request as it
  * arrived and checks x-amz-content-sha256 against the body. A bucket whose name ends in "-locked" refuses deletes
- * like a bucket with S3 Object Lock, one ending in "-nodelete" like a key without s3:DeleteObject.
+ * like a bucket with S3 Object Lock, and – like a bucket with default retention – refuses uploads without Content-MD5 or
+ * x-amz-checksum-*; one ending in "-nodelete" acts like a key without s3:DeleteObject. A Content-MD5 that does not
+ * match the body is refused in every bucket (BadDigest).
  */
 
 export const DEMO_S3 = { accessKeyId: 'AKIADEMOEXAMPLE', secretAccessKey: 'demoSecretKey', bucket: 'steward-backups', region: 'eu-central-1' };
@@ -29,6 +31,9 @@ const bucket = (name: string) => {
   if (!b) buckets.set(name, (b = new Map()));
   return b;
 };
+
+/** For tests: the ranges GET requests asked for, in order. */
+export const rangesServed: { key: string; from: number; to: number }[] = [];
 
 /** For tests: the objects of a bucket, and changing one in place. */
 export const mockS3Objects = (name = DEMO_S3.bucket): Map<string, Obj> => bucket(name);
@@ -86,6 +91,13 @@ export async function mockS3(app: FastifyInstance): Promise<void> {
         const bad = signatureOk(req, body);
         if (bad) return error(reply, 403, 'SignatureDoesNotMatch', bad);
         const b = bucket(name);
+        if (req.method === 'PUT' && key) {
+          const md5 = req.headers['content-md5'];
+          if (typeof md5 === 'string' && md5 !== crypto.createHash('md5').update(body).digest('base64'))
+            return error(reply, 400, 'BadDigest', 'The Content-MD5 you specified did not match what we received.');
+          if (name.endsWith('-locked') && md5 === undefined && !Object.keys(req.headers).some((h) => h.startsWith('x-amz-checksum-')))
+            return error(reply, 400, 'InvalidRequest', 'Missing required header for this request: Content-MD5 OR x-amz-checksum-*');
+        }
         const meta = Object.fromEntries(Object.entries(req.headers).filter(([k]) => k.startsWith('x-amz-meta-'))) as Record<string, string>;
         if (!key) {
           if (req.method !== 'GET' || q['list-type'] !== '2') return error(reply, 400, 'InvalidRequest', 'only ListObjectsV2 on the bucket');
@@ -147,8 +159,23 @@ export async function mockS3(app: FastifyInstance): Promise<void> {
           return reply.code(204).send();
         }
         if (!o) return error(reply, 404, 'NoSuchKey', 'The specified key does not exist.');
+        const ifMatch = req.headers['if-match'];
+        if (typeof ifMatch === 'string' && ifMatch !== etagOf(o.body))
+          return error(reply, 412, 'PreconditionFailed', 'At least one of the pre-conditions you specified did not hold');
         for (const [k, v] of Object.entries(o.meta)) reply.header(k, v);
-        return reply.type('application/octet-stream').header('etag', etagOf(o.body)).send(o.body);
+        reply.type('application/octet-stream').header('etag', etagOf(o.body)).header('accept-ranges', 'bytes');
+        // Range: bytes=from-to, as S3 serves it (206 with Content-Range; 416 beyond the end)
+        const range = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range ?? ''));
+        // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write -- the stored object as application/octet-stream, from a dev/demo-only mock; not HTML
+        if (!range) return reply.send(o.body);
+        const from = Number(range[1]);
+        if (from >= o.body.length) return error(reply, 416, 'InvalidRange', 'The requested range is not satisfiable');
+        const to = Math.min(range[2] ? Number(range[2]) : o.body.length - 1, o.body.length - 1);
+        rangesServed.push({ key, from, to });
+        return reply
+          .code(206)
+          .header('content-range', `bytes ${from}-${to}/${o.body.length}`)
+          .send(o.body.subarray(from, to + 1));
       };
       s3.route({ method: ['GET', 'PUT', 'POST', 'DELETE'], url: '/:bucket', handler });
       s3.route({ method: ['GET', 'PUT', 'POST', 'DELETE'], url: '/:bucket/*', handler });
