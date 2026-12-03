@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { Platform } from '@sm/shared';
 import { platformRequest, type HttpResult } from '../platforms/http.js';
@@ -32,6 +33,12 @@ export function checkKey(key: string): string {
     throw new Error(`Invalid object key "${key.slice(0, 100)}"`);
   return key;
 }
+
+/**
+ * Content-MD5 of an upload (base64): S3 requires a checksum on every PutObject and UploadPart in a bucket with default
+ * Object Lock retention, and checks it on every upload that sends one.
+ */
+const md5 = (b: Buffer): string => crypto.createHash('md5').update(b).digest('base64');
 
 function s3Error(what: string, r: HttpResult): Error {
   const body = typeof r.body === 'string' ? r.body : '';
@@ -85,7 +92,8 @@ export class S3Client {
       return buf;
     };
     if (size <= SINGLE_PUT_MAX) {
-      const r = await this.req('PUT', `/${key}`, { body: await chunk(0, size), headers: { 'content-type': contentType, ...metaHeaders } });
+      const body = await chunk(0, size);
+      const r = await this.req('PUT', `/${key}`, { body, headers: { 'content-type': contentType, 'content-md5': md5(body), ...metaHeaders } });
       if (!r.ok) throw s3Error(`upload of ${key}`, r);
       return { parts: 1 };
     }
@@ -98,7 +106,8 @@ export class S3Client {
     const partBytes = partSize(size);
     try {
       for (let pos = 0, n = 1; pos < size; pos += partBytes, n++) {
-        const r = await this.req('PUT', `/${key}?partNumber=${n}&uploadId=${id}`, { body: await chunk(pos, Math.min(partBytes, size - pos)) });
+        const body = await chunk(pos, Math.min(partBytes, size - pos));
+        const r = await this.req('PUT', `/${key}?partNumber=${n}&uploadId=${id}`, { body, headers: { 'content-md5': md5(body) } });
         if (!r.ok || !r.headers.etag) throw s3Error(`upload of part ${n} of ${key}`, r);
         etags.push(r.headers.etag);
       }

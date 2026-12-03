@@ -83,6 +83,36 @@ describe('S3 multipart uploads', () => {
   });
 });
 
+describe('S3 uploads to a bucket with Object Lock', () => {
+  it('send Content-MD5 with the single PUT and with every part, as default retention requires', async () => {
+    const { S3Client, SINGLE_PUT_MAX, PART_BYTES } = await import('../src/backup/s3.js');
+    const { getPlatform, getSecrets } = await import('../src/platforms/service.js');
+    const { mockS3Objects } = await import('../src/mock/mockS3.js');
+    const p = await s.api('POST', '/platforms', {
+      name: 'Backup bucket with Object Lock',
+      kind: 'generic',
+      baseUrl: `${mockBase}/s3/invented-backups-locked`,
+      config: { auth: { type: 'aws_sigv4', aws: { region: 'eu-central-1', service: 's3' } }, variables: {}, http: { proxy: 'none' } },
+      secrets: { accessKeyId: 'AKIADEMOEXAMPLE', secretAccessKey: 'demoSecretKey' },
+    });
+    const client = new S3Client(getPlatform(p.id)!, getSecrets(p.id));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-s3-lock-'));
+    try {
+      const small = crypto.randomBytes(1000);
+      const large = crypto.randomBytes(2 * PART_BYTES + 1000);
+      expect(large.length).toBeGreaterThan(SINGLE_PUT_MAX);
+      fs.writeFileSync(path.join(dir, 'small.bin'), small);
+      fs.writeFileSync(path.join(dir, 'large.bin'), large);
+      expect(await client.putFile('lock/small.bin', path.join(dir, 'small.bin'))).toEqual({ parts: 1 });
+      expect(await client.putFile('lock/large.bin', path.join(dir, 'large.bin'))).toEqual({ parts: 3 });
+      expect(mockS3Objects('invented-backups-locked').get('lock/small.bin')!.body.equals(small)).toBe(true);
+      expect(mockS3Objects('invented-backups-locked').get('lock/large.bin')!.body.equals(large)).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('the PostgreSQL restore test database', () => {
   it('is told apart from the live database by host, port and database name', async () => {
     const { databaseIdentity } = await import('../src/backup/archive.js');

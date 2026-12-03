@@ -8,7 +8,9 @@ import { escapeXml } from '../platforms/xml.js';
  * PUT/GET/DELETE of objects, ListObjectsV2 and multipart uploads. Every request must be signed with AWS SigV4 for the
  * demo key AKIADEMOEXAMPLE / demoSecretKey (service s3): the mock recomputes the signature from the request as it
  * arrived and checks x-amz-content-sha256 against the body. A bucket whose name ends in "-locked" refuses deletes
- * like a bucket with S3 Object Lock, one ending in "-nodelete" like a key without s3:DeleteObject.
+ * like a bucket with S3 Object Lock, and – like a bucket with default retention – refuses uploads without Content-MD5 or
+ * x-amz-checksum-*; one ending in "-nodelete" acts like a key without s3:DeleteObject. A Content-MD5 that does not
+ * match the body is refused in every bucket (BadDigest).
  */
 
 export const DEMO_S3 = { accessKeyId: 'AKIADEMOEXAMPLE', secretAccessKey: 'demoSecretKey', bucket: 'steward-backups', region: 'eu-central-1' };
@@ -86,6 +88,13 @@ export async function mockS3(app: FastifyInstance): Promise<void> {
         const bad = signatureOk(req, body);
         if (bad) return error(reply, 403, 'SignatureDoesNotMatch', bad);
         const b = bucket(name);
+        if (req.method === 'PUT' && key) {
+          const md5 = req.headers['content-md5'];
+          if (typeof md5 === 'string' && md5 !== crypto.createHash('md5').update(body).digest('base64'))
+            return error(reply, 400, 'BadDigest', 'The Content-MD5 you specified did not match what we received.');
+          if (name.endsWith('-locked') && md5 === undefined && !Object.keys(req.headers).some((h) => h.startsWith('x-amz-checksum-')))
+            return error(reply, 400, 'InvalidRequest', 'Missing required header for this request: Content-MD5 OR x-amz-checksum-*');
+        }
         const meta = Object.fromEntries(Object.entries(req.headers).filter(([k]) => k.startsWith('x-amz-meta-'))) as Record<string, string>;
         if (!key) {
           if (req.method !== 'GET' || q['list-type'] !== '2') return error(reply, 400, 'InvalidRequest', 'only ListObjectsV2 on the bucket');
