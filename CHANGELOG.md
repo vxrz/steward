@@ -8,11 +8,15 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.32.1] - 2026-12-03
 
-Steward 0.32.1 fixes AWS roles: with _Assume role_ set, the connection test and every read failed with "AssumeRole … failed with HTTP 200", although AWS had granted the role. The release adds the upgrade fixture of 0.32.0. No database migrations.
+Steward 0.32.1 fixes AWS roles: with _Assume role_ set, the connection test and every read failed with "AssumeRole … failed with HTTP 200", although AWS had granted the role. It updates `ws`, `minimatch` and `glob` for new advisories and adds the upgrade fixture of 0.32.0. No database migrations.
 
 ### Fixed
 
 - **AWS roles** (`aws_sigv4` with a role ARN): STS answers `AssumeRole` in JSON when the request accepts JSON, as Steward's requests do, and Steward read only the XML answer. It now reads both – in JSON the expiry of the credentials is a number of seconds since 1970 – and asks STS for XML. An answer without readable credentials is reported as such, no longer with the hint about `sts:AssumeRole` and the trust policy. Nothing changes on the AWS side. The demo STS answers in JSON as well when a request accepts JSON.
+
+### Security
+
+- **Advisories in dependencies fixed** ([docs/ci/SECURITY-PIPELINE.md](docs/ci/SECURITY-PIPELINE.md#security-overrides)): `ws` 8.22.0 → 8.23.0 ([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), high: unbounded automatic pong responses; used by the MQTT client and the demo MQTT broker), `minimatch` 11.0.3 → 11.0.8 ([GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw), high, and two moderate advisories) and `glob` 14.0.3 → 14.0.6 ([GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c), moderate), the last two through the `overrides` in `package.json`. `cross-spawn` 7.0.6 ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m): batch files on Windows) is used only by development tools and is accepted until 2026-12-12, when its fix is two weeks old.
 
 ## [0.32.0] - 2026-11-26
 
