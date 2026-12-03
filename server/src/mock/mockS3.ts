@@ -166,6 +166,7 @@ export async function mockS3(app: FastifyInstance): Promise<void> {
         reply.type('application/octet-stream').header('etag', etagOf(o.body)).header('accept-ranges', 'bytes');
         // Range: bytes=from-to, as S3 serves it (206 with Content-Range; 416 beyond the end)
         const range = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range ?? ''));
+        // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write -- the stored object as application/octet-stream, from a dev/demo-only mock; not HTML
         if (!range) return reply.send(o.body);
         const from = Number(range[1]);
         if (from >= o.body.length) return error(reply, 416, 'InvalidRange', 'The requested range is not satisfiable');
