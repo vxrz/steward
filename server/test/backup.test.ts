@@ -84,7 +84,7 @@ describe('S3 multipart uploads', () => {
 });
 
 describe('S3 uploads to a bucket with Object Lock', () => {
-  it('send Content-MD5 with the single PUT and with every part, as default retention requires', async () => {
+  it('send Content-MD5 with the single PUT and with every part, as default retention requires; downloads come in parts', async () => {
     const { S3Client, SINGLE_PUT_MAX, PART_BYTES } = await import('../src/backup/s3.js');
     const { getPlatform, getSecrets } = await import('../src/platforms/service.js');
     const { mockS3Objects } = await import('../src/mock/mockS3.js');
@@ -107,6 +107,29 @@ describe('S3 uploads to a bucket with Object Lock', () => {
       expect(await client.putFile('lock/large.bin', path.join(dir, 'large.bin'))).toEqual({ parts: 3 });
       expect(mockS3Objects('invented-backups-locked').get('lock/small.bin')!.body.equals(small)).toBe(true);
       expect(mockS3Objects('invented-backups-locked').get('lock/large.bin')!.body.equals(large)).toBe(true);
+      // the download comes in ranged parts of PART_BYTES – the request timeout applies to a part, not to the backup
+      const ranges = (await import('../src/mock/mockS3.js')).rangesServed;
+      ranges.length = 0;
+      const got = await client.getFile('lock/large.bin', path.join(dir, 'large.copy'));
+      expect(got).toMatchObject({ bytes: large.length, parts: 3, sha256: crypto.createHash('sha256').update(large).digest('hex') });
+      expect(fs.readFileSync(path.join(dir, 'large.copy')).equals(large)).toBe(true);
+      expect(ranges.map((r) => [r.from, r.to])).toEqual([
+        [0, PART_BYTES - 1],
+        [PART_BYTES, 2 * PART_BYTES - 1],
+        [2 * PART_BYTES, large.length - 1],
+      ]);
+      expect(fs.existsSync(path.join(dir, 'large.copy.part'))).toBe(false);
+      // a part from another version of the object is refused (If-Match)
+      const original = mockS3Objects('invented-backups-locked').get('lock/large.bin')!;
+      let calls = 0;
+      const changing = new S3Client(getPlatform(p.id)!, getSecrets(p.id));
+      (changing as unknown as { req: (...a: unknown[]) => Promise<unknown> }).req = async (...a: unknown[]) => {
+        const r = await (client as unknown as { req: (...a: unknown[]) => Promise<unknown> }).req(...a);
+        if (++calls === 1) mockS3Objects('invented-backups-locked').set('lock/large.bin', { ...original, body: crypto.randomBytes(large.length) });
+        return r;
+      };
+      await expect(changing.getFile('lock/large.bin', path.join(dir, 'changed.copy'))).rejects.toThrow(/HTTP 412/);
+      expect((await client.getFile('lock/small.bin', path.join(dir, 'small.copy'))).parts).toBe(1);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

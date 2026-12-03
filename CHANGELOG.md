@@ -8,11 +8,12 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.32.1] - 2026-12-03
 
-Steward 0.32.1 fixes AWS roles: with _Assume role_ set, the connection test and every read failed with "AssumeRole … failed with HTTP 200", although AWS had granted the role. Backups and exports to an S3 bucket with default Object Lock retention work: S3 refused their uploads without a checksum. It updates `ws`, `minimatch` and `glob` for new advisories and adds the upgrade fixture of 0.32.0. No database migrations.
+Steward 0.32.1 fixes AWS roles: with _Assume role_ set, the connection test and every read failed with "AssumeRole … failed with HTTP 200", although AWS had granted the role. Backups and exports to an S3 bucket with default Object Lock retention work: S3 refused their uploads without a checksum. The restore test downloads a large backup in parts: a 14 GB backup ran into the request timeout. It updates `ws`, `minimatch` and `glob` for new advisories and adds the upgrade fixture of 0.32.0. No database migrations.
 
 ### Fixed
 
 - **AWS roles** (`aws_sigv4` with a role ARN): STS answers `AssumeRole` in JSON when the request accepts JSON, as Steward's requests do, and Steward read only the XML answer. It now reads both – in JSON the expiry of the credentials is a number of seconds since 1970 – and asks STS for XML. An answer without readable credentials is reported as such, no longer with the hint about `sts:AssumeRole` and the trust policy. Nothing changes on the AWS side. The demo STS answers in JSON as well when a request accepts JSON.
+- **Restore test of a large backup**: the download of the backup was one request, and the platform's request timeout (60 seconds by default) covered all of it – a 14 GB backup failed with "GET … failed: timeout", and a retry started again from the beginning. The restore test now downloads in ranged parts of `SM_BACKUP_PART_BYTES` (16 MiB), as the upload does; the timeout and the retries apply to one part, and every part must come from the same version of the object (`If-Match`). The demo S3 serves ranges.
 - **Backups and exports to a bucket with S3 Object Lock retention**: with a default retention on the bucket, S3 requires a checksum on every upload and refused Steward's (`InvalidRequest: Missing required header for this request: Content-MD5 OR x-amz-checksum-*`, on the first part of a multipart upload). Steward now sends `Content-MD5` with every `PutObject` and every `UploadPart`, so S3 also checks that each upload arrived intact. Default retention can stay on. The demo S3 refuses uploads without a checksum in its Object Lock buckets, and a wrong `Content-MD5` in every bucket.
 
 ### Security

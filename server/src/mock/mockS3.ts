@@ -32,6 +32,9 @@ const bucket = (name: string) => {
   return b;
 };
 
+/** For tests: the ranges GET requests asked for, in order. */
+export const rangesServed: { key: string; from: number; to: number }[] = [];
+
 /** For tests: the objects of a bucket, and changing one in place. */
 export const mockS3Objects = (name = DEMO_S3.bucket): Map<string, Obj> => bucket(name);
 
@@ -156,8 +159,22 @@ export async function mockS3(app: FastifyInstance): Promise<void> {
           return reply.code(204).send();
         }
         if (!o) return error(reply, 404, 'NoSuchKey', 'The specified key does not exist.');
+        const ifMatch = req.headers['if-match'];
+        if (typeof ifMatch === 'string' && ifMatch !== etagOf(o.body))
+          return error(reply, 412, 'PreconditionFailed', 'At least one of the pre-conditions you specified did not hold');
         for (const [k, v] of Object.entries(o.meta)) reply.header(k, v);
-        return reply.type('application/octet-stream').header('etag', etagOf(o.body)).send(o.body);
+        reply.type('application/octet-stream').header('etag', etagOf(o.body)).header('accept-ranges', 'bytes');
+        // Range: bytes=from-to, as S3 serves it (206 with Content-Range; 416 beyond the end)
+        const range = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range ?? ''));
+        if (!range) return reply.send(o.body);
+        const from = Number(range[1]);
+        if (from >= o.body.length) return error(reply, 416, 'InvalidRange', 'The requested range is not satisfiable');
+        const to = Math.min(range[2] ? Number(range[2]) : o.body.length - 1, o.body.length - 1);
+        rangesServed.push({ key, from, to });
+        return reply
+          .code(206)
+          .header('content-range', `bytes ${from}-${to}/${o.body.length}`)
+          .send(o.body.subarray(from, to + 1));
       };
       s3.route({ method: ['GET', 'PUT', 'POST', 'DELETE'], url: '/:bucket', handler });
       s3.route({ method: ['GET', 'PUT', 'POST', 'DELETE'], url: '/:bucket/*', handler });

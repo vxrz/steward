@@ -122,17 +122,56 @@ export class S3Client {
     }
   }
 
-  /** Downloads an object into a file; returns its size, SHA-256 and metadata. */
-  async getFile(key: string, file: string): Promise<{ bytes: number; sha256: string; meta: Record<string, string> }> {
+  /**
+   * Downloads an object into a file; returns its size, SHA-256 and metadata. The object comes in ranged GETs of
+   * PART_BYTES, so the platform's request timeout and retries apply to one part, not to the whole backup (0.32.1: a
+   * 14 GB backup ran into the timeout). Every part after the first must come from the same version (If-Match).
+   */
+  async getFile(key: string, file: string, partBytes = PART_BYTES): Promise<{ bytes: number; sha256: string; meta: Record<string, string>; parts: number }> {
     checkKey(key);
-    const r = await this.req('GET', `/${key}`, { file });
-    if (!r.ok) throw s3Error(`download of ${key}`, r);
-    const meta = Object.fromEntries(
-      Object.entries(r.headers)
-        .filter(([k]) => k.startsWith('x-amz-meta-'))
-        .map(([k, v]) => [k.slice('x-amz-meta-'.length), v]),
-    );
-    return { ...(r.body as { bytes: number; sha256: string }), meta };
+    // each attempt of a part overwrites the part file: a retried part is never counted twice
+    const partFile = `${file}.part`;
+    const hash = crypto.createHash('sha256');
+    const out = await fs.promises.open(file, 'w', 0o600);
+    let bytes = 0;
+    let parts = 0;
+    let total = Infinity;
+    let etag: string | undefined;
+    let meta: Record<string, string> = {};
+    try {
+      while (bytes < total) {
+        const headers: Record<string, string> = { range: `bytes=${bytes}-${bytes + partBytes - 1}`, ...(etag ? { 'if-match': etag } : {}) };
+        const r = await this.req('GET', `/${key}`, { file: partFile, headers });
+        // an empty object has no range to serve
+        if (r.status === 416 && bytes === 0) break;
+        if (!r.ok) throw s3Error(`download of ${key}`, r);
+        const buf = await fs.promises.readFile(partFile);
+        if (r.status === 206) {
+          const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(r.headers['content-range'] ?? '');
+          if (!m || Number(m[1]) !== bytes || Number(m[2]) - Number(m[1]) + 1 !== buf.length)
+            throw new Error(`S3 download of ${key}: the storage answered another range than asked (${r.headers['content-range'] ?? 'none'})`);
+          total = Number(m[3]);
+        } else if (bytes === 0)
+          total = buf.length; // storage without ranges: the whole object at once
+        else throw new Error(`S3 download of ${key}: the storage answered part ${parts + 1} with HTTP ${r.status} instead of a range`);
+        if (parts === 0) {
+          etag = r.headers.etag;
+          meta = Object.fromEntries(
+            Object.entries(r.headers)
+              .filter(([k]) => k.startsWith('x-amz-meta-'))
+              .map(([k, v]) => [k.slice('x-amz-meta-'.length), v]),
+          );
+        }
+        hash.update(buf);
+        await out.write(buf);
+        bytes += buf.length;
+        parts++;
+      }
+    } finally {
+      await out.close();
+      await fs.promises.rm(partFile, { force: true });
+    }
+    return { bytes, sha256: hash.digest('hex'), meta, parts };
   }
 
   /** All objects under a prefix (ListObjectsV2, paged). */
