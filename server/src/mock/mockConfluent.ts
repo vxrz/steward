@@ -379,6 +379,19 @@ function page<T>(req: FastifyRequest, path: string, all: T[], extra: Record<stri
   return { api_version: 'iam/v2', kind: 'List', metadata: { next, total_size: all.length }, data };
 }
 
+/**
+ * The factor on a day's amounts: the daily rate of a month is its share of a 31-day month, so every month has the same
+ * total regardless of its length (a shorter month would otherwise cost less than the one before), and the totals grow
+ * by 3 % per month towards the current one – like the AWS demo costs.
+ */
+function monthFactor(day: string): number {
+  const [y, m] = [Number(day.slice(0, 4)), Number(day.slice(5, 7))];
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const now = new Date();
+  const monthsAgo = Math.max(0, now.getUTCFullYear() * 12 + now.getUTCMonth() - (y * 12 + m - 1));
+  return (31 / length) * Math.max(0.3, 1 - 0.03 * monthsAgo);
+}
+
 /** The demo organisation's daily cost lines between two dates (YYYY-MM-DD, end exclusive). */
 function costLines(start: string, end: string) {
   const out: Record<string, unknown>[] = [];
@@ -386,14 +399,17 @@ function costLines(start: string, end: string) {
   for (let t = Date.parse(`${start}T00:00:00Z`); t < Date.parse(`${end}T00:00:00Z`); t += DAY) {
     const day = new Date(t).toISOString().slice(0, 10);
     const next = new Date(t + DAY).toISOString().slice(0, 10);
+    const factor = monthFactor(day);
     // 0.23.0: each line with its quantity, unit and list price, and a discount on the cluster's lines (invented figures)
     const line = (
       product: string,
       lineType: string,
-      amount: number,
+      baseAmount: number,
       resource: Record<string, unknown>,
       q: { quantity: number; unit: string; discountPct?: number },
     ) => {
+      const amount = Math.round(baseAmount * factor * 1e6) / 1e6;
+      const baseOriginal = q.discountPct ? Math.round((baseAmount / (1 - q.discountPct / 100)) * 1e6) / 1e6 : baseAmount;
       const original = q.discountPct ? Math.round((amount / (1 - q.discountPct / 100)) * 1e6) / 1e6 : amount;
       out.push({
         api_version: 'billing/v1',
@@ -404,8 +420,9 @@ function costLines(start: string, end: string) {
         product,
         line_type: lineType,
         network_access_type: 'INTERNET',
-        price: Math.round((original / q.quantity) * 1e6) / 1e6,
-        quantity: q.quantity,
+        price: Math.round((baseOriginal / q.quantity) * 1e6) / 1e6,
+        // the use grows with the amount: the rate per unit stays the same
+        quantity: Math.round(q.quantity * factor * 1e6) / 1e6,
         unit: q.unit,
         original_amount: original,
         discount_amount: Math.round((original - amount) * 1e6) / 1e6,
