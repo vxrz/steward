@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "kdf": {
+    "alg": "scrypt",
+    "salt": "AHN7ckWNN9PqDh7SsMcoeQ==",
+    "N": 131072,
+    "r": 8,
+    "p": 1
+  },
+  "keyId": "vk_9ucpDyn6V_uR",
+  "wrapped": "v1:Z9bzNGDqkvR5896/:NkhH+5HYjS597sRtrPuw0Q==:tSs/+4EnOJxg7Z51QogU70caLxYZycnTthp7DQYwLrJ+TWUSrGrR2Nz1tA4T2CUs2Wp3/fuqIasR/93DOq6CPAi1faY/xWHRUhbAnNuoxunSsHb6e2qPWu0Hu0vN2ttBOUjGesRXIRjknOU/z1O64htQmjousY7ToipPbh9QkfnFsfu+YGS69a7sNHy+p+h998ZTbBURSrRFwxGG7gpgo2CCp0Q4R6VT9ig8UKPpl6UezEfCVm7sAmiq9y1m86QwajUGcgX1gaP4yQM5Y8n0RP3dvdjoq6Sc6byqnLAErs5rrDFkw6qz2WVsXKRzRjijzI8=",
+  "signingPublicKey": "MCowBQYDK2VwAyEAkLICv3Lr+q0/JM76YkmV+pvBiYkxu75BGHW17vSR+l8=",
+  "createdAt": "2026-12-03T14:56:55.237Z",
+  "updatedAt": "2026-12-03T14:56:55.704Z"
+}
