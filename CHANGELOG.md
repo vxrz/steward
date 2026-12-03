@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-03
+
+Steward 0.32.1 fixes AWS roles: with _Assume role_ set, the connection test and every read failed with "AssumeRole … failed with HTTP 200", although AWS had granted the role. The release adds the upgrade fixture of 0.32.0. No database migrations.
+
+### Fixed
+
+- **AWS roles** (`aws_sigv4` with a role ARN): STS answers `AssumeRole` in JSON when the request accepts JSON, as Steward's requests do, and Steward read only the XML answer. It now reads both – in JSON the expiry of the credentials is a number of seconds since 1970 – and asks STS for XML. An answer without readable credentials is reported as such, no longer with the hint about `sts:AssumeRole` and the trust policy. Nothing changes on the AWS side. The demo STS answers in JSON as well when a request accepts JSON.
+
 ## [0.32.0] - 2026-11-26
 
 Steward 0.32.0 is a maintenance release. The OpenAPI document no longer depends on the version of the schema compiler, which unblocks the pending dependency updates; Dependabot holds back the OpenTelemetry API 1.10 and the OTLP exporter 0.300 until the move to the OpenTelemetry SDK 3, because with the current SDK they stop traces from being recorded. The review section of AGENTS.md is now called _Review guidelines_ for automatic reviewers, the upgrade fixture script works with 0.31 and later, and the release adds the upgrade fixture of 0.31.0.
@@ -1788,7 +1796,8 @@ The first public version.
 - Monitors adopt the same policies: http/tcp/ping checks and webhook/Zabbix outputs are subject to the outbound policy (DNS-pinned; raw `host:port` checks need an explicit allow-list entry such as an IP/CIDR and are not inferred from platform origins); monitor http checks follow redirects manually and drop custom headers cross-origin; check error messages no longer echo the upstream response body; the guarded expression evaluation bounds condition/heartbeat/freshness expressions (CPU, memory via a `$pad` cap, and regex time); and gateway heartbeat batches share a global evaluation-concurrency cap (`SM_MONITOR_EVAL_CONCURRENCY`).
 - Semgrep findings triaged (all rule sets of the CI job, see [docs/ci/SECURITY-PIPELINE.md](docs/ci/SECURITY-PIPELINE.md#semgrep-triage)): the dev, PostgreSQL-test and install-script helpers start npm without a shell, also on Windows (`scripts/npm-command.mjs`); monitor-gateway key patterns (glob) and the API path editor match without regular expressions built from configured data; translation lookups ignore inherited properties; the CI gate also blocks HIGH/CRITICAL findings; SARIF uploads get the `actions: read` permission they need.
 
-[Unreleased]: https://github.com/vxrz/steward/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/vxrz/steward/compare/v0.32.1...HEAD
+[0.32.1]: https://github.com/vxrz/steward/compare/v0.32.0...v0.32.1
 [0.32.0]: https://github.com/vxrz/steward/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/vxrz/steward/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/vxrz/steward/compare/v0.29.0...v0.30.0
