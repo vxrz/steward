@@ -13,6 +13,7 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 - **Usage analytics records run starts and set-up steps** ([ADR 0043](docs/adr/0043-optional-usage-analytics.md)): while the module is on, a live run start is recorded as `process.run_started` with its trigger and how it was started (`ui`, `api` or `mcp`); debug, test and dry runs and runs that resume are not. The four set-up steps – vault unlocked, single sign-on configured, first platform and first process – are recorded once each. No process, platform or user name leaves; switched off, nothing is recorded.
 
 - **Usage analytics: page views** ([docs/MODULES.md](docs/MODULES.md#usage-analytics)): while the module is on, the web app reports each navigation to the collector with the route template of the page (`/runs/:id`, never an address, a team or a user name), and nothing for a page of a module that is off or not yours. With the module off it makes no request. `POST /api/analytics/collect` takes it from any signed-in session and answers `404 MODULE_OFF` while the module is off.
+- **Usage analytics page** ([docs/MODULES.md](docs/MODULES.md#usage-analytics)): _Admin → Usage analytics_ (`/system/analytics`) shows the usage figures for administrators while the module is on, with Zählwerk's dashboard component in Steward's colours, language and light or dark scheme. Viewers and team auditors get neither the entry nor the page. The switch dialog links what is stored and the works council's role.
 
 ### Fixed
 

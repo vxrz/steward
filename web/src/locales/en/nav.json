@@ -56,7 +56,8 @@
     "dataDomains": "Domains",
     "dataMap": "Product map",
     "dataDiscovery": "Discovery",
-    "dataRecordsOfProcessing": "Records of processing"
+    "dataRecordsOfProcessing": "Records of processing",
+    "analytics": "Usage analytics"
   },
   "serverUnreachable": "Cannot reach the {{brand}} server: {{error}}",
   "pageNotFound": "Page not found",

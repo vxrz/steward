@@ -361,5 +361,11 @@
     },
     "releaseNotes": "Release notes for {{version}}",
     "dismiss": "Dismiss the update notice"
+  },
+  "analytics": {
+    "title": "Usage analytics",
+    "intro": "Which areas are used, how runs start and how far set-up gets – aggregated figures from {{brand}}'s own database. Nothing is sent anywhere, and small groups are left out.",
+    "loading": "Loading the usage analytics",
+    "failed": "The usage analytics could not be loaded. Check that the module is still switched on in Settings → Modules."
   }
 }

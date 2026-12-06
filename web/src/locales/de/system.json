@@ -361,5 +361,11 @@
     },
     "releaseNotes": "Versionshinweise zu {{version}}",
     "dismiss": "Hinweis zum Update ausblenden"
+  },
+  "analytics": {
+    "title": "Nutzungsanalyse",
+    "intro": "Welche Bereiche genutzt werden, wie Läufe starten und wie weit die Einrichtung ist – zusammengefasste Zahlen aus der eigenen Datenbank von {{brand}}. Nichts wird irgendwohin gesendet, und kleine Gruppen werden ausgelassen.",
+    "loading": "Die Nutzungsanalyse wird geladen",
+    "failed": "Die Nutzungsanalyse konnte nicht geladen werden. Prüfen Sie, ob das Modul unter Einstellungen → Module noch eingeschaltet ist."
   }
 }

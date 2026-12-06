@@ -11,6 +11,13 @@ import { confirmDialog } from '../confirm';
 const PROFILES: readonly AnalyticsProfile[] = ['internal-betrvg', 'product'];
 
 /**
+ * What the switch dialog links for the works council: the section on usage analytics in docs/MODULES.md, which says what
+ * is stored and what the works council has to settle. The generated works-agreement annex (#341) gets its own page; this
+ * is the one place to point at it.
+ */
+const WORKS_COUNCIL_DOCS = `${BRAND.repoUrl}/blob/HEAD/docs/MODULES.md#usage-analytics`;
+
+/**
  * Usage analytics in Settings → Modules (ADR 0043): why it is not offered, whether clean-up is blocked, the stored
  * profile and _Delete analytics data_. Its switch-on opens AnalyticsSwitchModal, which shows what the profile stores.
  */
@@ -117,7 +124,7 @@ export function AnalyticsSwitchModal({ m, onCancel, onConfirm }: { m: ModuleStat
         <ProfileTable profile={shown} />
         <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={16} aria-hidden />}>
           <Text size="sm">{t('analytics.switch.worksCouncil')}</Text>
-          <Anchor size="sm" href={`${BRAND.repoUrl}/blob/HEAD/docs/MODULES.md#usage-analytics`} target="_blank" rel="noopener">
+          <Anchor size="sm" href={WORKS_COUNCIL_DOCS} target="_blank" rel="noopener" data-testid="analytics-switch-docs">
             {t('analytics.switch.docs')}
           </Anchor>
         </Alert>

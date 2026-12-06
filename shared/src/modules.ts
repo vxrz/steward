@@ -470,7 +470,7 @@ export const MODULES: readonly ModuleDef[] = [
     maturity: 'preview',
     defaultOn: false,
     switchable: true,
-    nav: [],
+    nav: ['analytics'],
     pages: ['/system/analytics'],
     routes: ['/api/analytics'],
     jobs: ['analytics'],
