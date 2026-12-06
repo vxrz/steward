@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Machine blueprints**: the data points mapped to a signal were cut off at the bottom and overlapped when they wrapped, the Signal column was too narrow and the Actions column header was cut off. The data points now fit their text and wrap, long names break instead of being squeezed, and the column header of the actions is hidden visually but still read by screen readers.
+
 ### Security
 
 - **Advisories in dependencies fixed** ([docs/ci/SECURITY-PIPELINE.md](docs/ci/SECURITY-PIPELINE.md#security-overrides)): `cross-spawn` 7.0.6 → 7.1.2 ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh), [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f): command and argument injection on Windows; used only by development tools) and `minimatch` 11.0.8 → 11.0.10 ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w), low: a prototype key in the shared matcher cache), the latter through the `overrides` in `package.json`. Both releases are younger than two weeks; the maintainer decided to take them early. The accepted `cross-spawn` advisory is no longer ignored.
