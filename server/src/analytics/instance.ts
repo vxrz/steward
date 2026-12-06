@@ -77,7 +77,7 @@ function auditQuery(entry: AccessEntry): void {
 }
 
 let current: { zw: Zaehlwerk; profile: AnalyticsProfile } | null = null;
-// opening and closing run one after the other: a request and the switch can both open the instance
+// opening, closing and the switch run one after the other: a request and the switch can both open the instance
 let queue: Promise<unknown> = Promise.resolve();
 function serial<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(fn);
@@ -99,36 +99,46 @@ async function closeNow(): Promise<void> {
  * Opens the instance under `profile` (or returns the open one), migrating Zählwerk's tables. Steward passes the
  * profile and nothing that weakens it: Zählwerk refuses weakening configuration itself.
  */
-export function openAnalytics(profile: AnalyticsProfile): Promise<Zaehlwerk> {
-  return serial(async () => {
-    if (current?.profile === profile) return current.zw;
-    await closeNow();
-    const zaehlwerk = await loadZaehlwerk();
-    if (!zaehlwerk) throw new HttpError(409, 'Usage analytics needs the optional package "zaehlwerk"', 'ANALYTICS_NOT_OFFERED', { reason: 'packageMissing' });
-    const zw = zaehlwerk.createZaehlwerk({
-      profile,
-      app: 'steward',
-      basePath: BASE_PATH,
-      database: db().dialect === 'postgres' ? { sync: executor, dialect: 'postgres' } : { sync: executor },
-      jobs: 'manual',
-      accessLog: true,
-      authorize: (_request, action) => authorizeAnalytics(action),
-      onAccess: auditQuery,
-      onWarning: (w) => logger.warn({ code: w.code, err: w.error }, `usage analytics: ${w.message}`),
-    });
-    try {
-      await zw.ready;
-    } catch (err) {
-      // the start failed already (thrown below); closing a half-started instance has nothing more to report
-      await zw.close().catch(() => undefined);
-      throw err;
-    }
-    current = { zw, profile };
-    return zw;
+async function openNow(profile: AnalyticsProfile): Promise<Zaehlwerk> {
+  if (current?.profile === profile) return current.zw;
+  await closeNow();
+  const zaehlwerk = await loadZaehlwerk();
+  if (!zaehlwerk) throw new HttpError(409, 'Usage analytics needs the optional package "zaehlwerk"', 'ANALYTICS_NOT_OFFERED', { reason: 'packageMissing' });
+  const zw = zaehlwerk.createZaehlwerk({
+    profile,
+    app: 'steward',
+    basePath: BASE_PATH,
+    database: db().dialect === 'postgres' ? { sync: executor, dialect: 'postgres' } : { sync: executor },
+    jobs: 'manual',
+    accessLog: true,
+    authorize: (_request, action) => authorizeAnalytics(action),
+    onAccess: auditQuery,
+    onWarning: (w) => logger.warn({ code: w.code, err: w.error }, `usage analytics: ${w.message}`),
   });
+  try {
+    await zw.ready;
+  } catch (err) {
+    // the start failed already (thrown below); closing a half-started instance has nothing more to report
+    await zw.close().catch(() => undefined);
+    throw err;
+  }
+  current = { zw, profile };
+  return zw;
+}
+
+export function openAnalytics(profile: AnalyticsProfile): Promise<Zaehlwerk> {
+  return serial(() => openNow(profile));
 }
 
 /** Closes the instance (shut-down; tests). The database stays open. */
 export function closeAnalytics(): Promise<void> {
   return serial(closeNow);
+}
+
+/**
+ * Runs `fn` alone: no open, close or other exclusive run comes in between (the switch, deleting the data). It opens and
+ * closes the instance through its argument – openAnalytics and closeAnalytics would wait for `fn` and never run.
+ */
+export function exclusiveAnalytics<T>(fn: (instance: { open: typeof openNow; close: typeof closeNow }) => Promise<T>): Promise<T> {
+  return serial(() => fn({ open: openNow, close: closeNow }));
 }
