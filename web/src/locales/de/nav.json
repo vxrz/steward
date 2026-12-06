@@ -56,7 +56,7 @@
     "dataDomains": "Domänen",
     "dataMap": "Produktkarte",
     "dataDiscovery": "Erkennung",
-    "dataRecordsOfProcessing": "Verarbeitungs­tätigkeiten",
+    "dataRecordsOfProcessing": "Verarbeitungs\u00adtätigkeiten",
     "analytics": "Nutzungsanalyse"
   },
   "serverUnreachable": "Der {{brand}}-Server ist nicht erreichbar: {{error}}",
