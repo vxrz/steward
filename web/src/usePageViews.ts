@@ -36,3 +36,23 @@ export function usePageViews(caps: Capabilities): void {
     if (route) void post('/analytics/collect', { route }).catch(() => undefined);
   }, [on, pathname, caps]);
 }
+
+/**
+ * Status viewers (role "status" only) have no routes of their own: they see the status pages in an app without
+ * navigation. Each status page they look at counts as a view of `/status-pages/:id`, under the same rules as above.
+ */
+export function useStatusPageViews(caps: Capabilities, pageId: string | null): void {
+  const on = analyticsOn(caps);
+  const sent = useRef<string | null>(null);
+  useEffect(() => {
+    if (!on) {
+      sent.current = null;
+      return;
+    }
+    if (!pageId || sent.current === pageId) return;
+    sent.current = pageId;
+    const route = pageViewRoute(`/status-pages/${encodeURIComponent(pageId)}`, (id) => moduleOn(caps, id) && !moduleNotYours(caps, id));
+    // as above: a page view is never worth an error message
+    if (route) void post('/analytics/collect', { route }).catch(() => undefined);
+  }, [on, pageId, caps]);
+}

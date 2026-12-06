@@ -88,6 +88,46 @@ test.describe('page views of usage analytics (own server)', () => {
     await srv.api('PUT', '/settings/modules/costs', { enabled: true });
   });
 
+  test('a status viewer: each status page looked at counts as /status-pages/:id', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const service = (await srv.api('POST', '/services', { name: 'Invented press line', owners: [] })) as { id: string };
+    const statusPage = (await srv.api('POST', '/status-pages', { title: 'Press line status', serviceIds: [service.id] })) as { id: string };
+    const password = 'Temporary-password-1';
+    await srv.api('POST', '/users', { username: 'stan-status', displayName: 'Stan Status', roles: ['status'], password });
+    const login = await fetch(`${srv.baseURL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'x-sm-client': '1', 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'stan-status', password }),
+    });
+    expect(login.status).toBe(200);
+    const cookie = login.headers.get('set-cookie')!.split(';')[0]!;
+    const keys = { sessionKey: login.headers.get('x-sm-session-key') ?? '', linkKey: login.headers.get('x-sm-link-key') ?? '' };
+    // the temporary password changed through the API: the session stays
+    const changed = await fetch(`${srv.baseURL}/api/auth/password`, {
+      method: 'POST',
+      headers: { 'x-sm-client': '1', 'content-type': 'application/json', cookie, 'x-sm-session': keys.sessionKey },
+      body: JSON.stringify({ current: password, next: 'Own password of Stan 2' }),
+    });
+    expect(changed.status).toBe(200);
+    const ctx = await browser.newContext({
+      baseURL: srv.baseURL,
+      serviceWorkers: 'block',
+      locale: 'en-GB',
+      viewport: { width: 1280, height: 900 },
+      storageState: sessionState(srv.baseURL, cookie, keys),
+    });
+    contexts.push(ctx);
+    const page = await ctx.newPage();
+    const views: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/api/analytics/collect')) views.push(String((r.postDataJSON() as { route: string }).route));
+    });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect.poll(() => views).toEqual(['/status-pages/:id']);
+    for (const v of views) expect(v).not.toContain(statusPage.id);
+  });
+
   test('switched off again: the web app stops sending', async ({ browser }) => {
     await srv.api('PUT', '/settings/modules/analytics', { enabled: false });
     const { page, views, requests } = await open(browser);

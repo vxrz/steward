@@ -30,6 +30,7 @@ import { DuplicateActionIcon, useDuplicate } from '../components/duplicate/Dupli
 import {
   STATUS_NOTICE_LEVELS,
   STATUS_PAGE_LIMITS,
+  type Capabilities,
   type ServiceState,
   type ServiceSummary,
   type StatusNoticeLevel,
@@ -43,6 +44,7 @@ import { fmtDate, fmtDateRange, fmtNumber, fmtRelative } from '../format';
 import { BRAND } from '../../../shared/src/brand';
 import { appUrl } from '../basePath';
 import { RestrictedEmpty, useHiddenByPermissions } from '../components/modules/RestrictedEmpty';
+import { useStatusPageViews } from '../usePageViews';
 
 const STATE_COLOR: Record<ServiceState, string> = {
   outage: TONE.bad,
@@ -156,11 +158,13 @@ export function PublicStatusPage() {
 }
 
 /** Status viewers (role "status" only) see nothing but the status pages. */
-export function StatusViewerApp({ onSignOut }: { onSignOut: () => void }) {
+export function StatusViewerApp({ onSignOut, caps }: { onSignOut: () => void; caps: Capabilities }) {
   const { t } = useTranslation('services');
   const pages = useQuery({ queryKey: ['status-pages'], queryFn: () => get<StatusPage[]>('/status-pages') });
   const [selected, setSelected] = useState<string | null>(null);
   const id = selected ?? pages.data?.[0]?.id ?? null;
+  // usage analytics (ADR 0043): the status page looked at, while the module is on
+  useStatusPageViews(caps, id);
   const view = useQuery({
     queryKey: ['status-page-view', id],
     enabled: !!id,

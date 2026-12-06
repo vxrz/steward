@@ -229,6 +229,12 @@ describe.runIf(ZAEHLWERK)('switching usage analytics on and off', () => {
     } finally {
       await s.api('PUT', '/settings/modules/costs', { enabled: true });
     }
+    // a status viewer's status page (the web app sends /status-pages/:id for each one looked at) is counted
+    const { createUser } = await import('../src/auth/users.js');
+    createUser({ username: 'stan-status', roles: ['status'], password: PW, mustChangePassword: false });
+    const statusPage = await viewsOf('/status-pages/:id');
+    expect(await status(await as('stan-status'), 'POST', '/analytics/collect', { route: '/status-pages/:id' })).toEqual({ status: 200, code: '' });
+    expect(await viewsOf('/status-pages/:id')).toBe(statusPage + 1);
     // the later tests count what they record themselves
     d.run('DELETE FROM zw_events');
   });

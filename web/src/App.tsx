@@ -266,7 +266,7 @@ export function App() {
           </Suspense>
         </MeContext.Provider>
       );
-    return <StatusViewerApp onSignOut={onSignOut} />;
+    return <StatusViewerApp onSignOut={onSignOut} caps={st.me.capabilities} />;
   }
   return (
     <MeContext.Provider value={st.me}>
