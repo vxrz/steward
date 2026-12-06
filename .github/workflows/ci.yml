@@ -188,8 +188,10 @@ jobs:
         run: npx vitest run --shard="$SHARD"
 
   test-no-optional:
-    # ADR 0043: Steward installs, starts and passes its tests without its optional packages: npm ci --omit=optional,
-    # no browser; usage analytics is then not offered. Node 24, in 2 shards, without coverage
+    # ADR 0043: Steward starts and passes its tests without its optional package Zählwerk; usage analytics is then not
+    # offered. The test tooling keeps its own optional packages (Rolldown's native bindings: Vitest does not start
+    # without them), so Zählwerk alone is removed – the package npm ci --omit=optional leaves out, checked below.
+    # Node 24, in 2 shards, without coverage
     name: test (without optional packages, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -207,13 +209,16 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install dependencies without the optional packages (install scripts off)
-        run: npm ci --ignore-scripts --omit=optional
+      - name: Install dependencies (install scripts off)
+        run: npm ci --ignore-scripts
       - name: Install scripts – only the reviewed ones (package.json "allowScripts")
         run: node scripts/install-scripts.mjs --check --run
-      - name: Zählwerk is missing
-        # Playwright stays: the end-to-end tests' @playwright/test needs it (a development dependency); no browser is installed
-        run: '! node -e "require.resolve(''zaehlwerk'', { paths: [''server''] })" 2>/dev/null'
+      - name: npm ci --omit=optional leaves Zählwerk out
+        run: npm ci --dry-run --ignore-scripts --omit=optional | grep '^remove zaehlwerk '
+      - name: Remove Zählwerk
+        run: |
+          rm -rf node_modules/zaehlwerk server/node_modules/zaehlwerk
+          ! node -e "require.resolve('zaehlwerk', { paths: ['server'] })" 2>/dev/null
       - name: Tests
         working-directory: server
         run: npx vitest run --shard="$SHARD"
