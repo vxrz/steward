@@ -8,8 +8,11 @@ import { authHeaders, apiUrl } from '../api';
 import { BASE_PATH } from '../basePath';
 import { PageHeader } from '../components/common';
 
-/** Where Zählwerk's query API answers (server/src/analytics/routes.ts), below the base path. */
-const API = `${BASE_PATH}/api/analytics/api/v1`;
+/**
+ * Where Zählwerk's query API answers (server/src/analytics/routes.ts), below the base path. The trailing slash marks it as
+ * a prefix (the component drops it before joining its paths).
+ */
+const API = `${BASE_PATH}/api/analytics/api/v1/`;
 const ELEMENT = 'zaehlwerk-dashboard';
 
 /** The component's one property that is not an attribute: the function it fetches with. */
