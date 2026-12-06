@@ -3,7 +3,7 @@ import { Anchor, Button, Card, Group, Loader, Stack, Switch, Text, Title } from 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { IconPuzzle, IconUsers } from '@tabler/icons-react';
-import type { ModuleId, ModuleState, ModulesView } from '@sm/shared';
+import type { AnalyticsProfile, ModuleId, ModuleState, ModulesView } from '@sm/shared';
 // Direct import: the @sm/shared barrel would pull zod and dagre into the first download.
 import { BRAND } from '../../../../shared/src/brand';
 import { get, notifyError, notifyOk, put } from '../../api';
@@ -11,6 +11,7 @@ import { QueryState } from '../common';
 import { MaturityBadge } from '../modules/MaturityBadge';
 import { visibilityKey } from '../../modules';
 import { ModuleAccessBadge, ModuleAccessModal } from './ModuleAccess';
+import { AnalyticsModuleNotes, AnalyticsSwitchModal } from './AnalyticsModule';
 
 export const modulesKey = ['settings', 'modules'] as const;
 
@@ -26,12 +27,16 @@ export function ModulesCard() {
   const q = useQuery({ queryKey: modulesKey, queryFn: () => get<ModulesView>('/settings/modules') });
   const [busy, setBusy] = useState<ModuleId | null>(null);
   const [access, setAccess] = useState<ModuleId | null>(null);
+  // usage analytics (ADR 0043): switching it on first shows what its profile stores
+  const [analyticsSwitch, setAnalyticsSwitch] = useState<ModuleState | null>(null);
   const byId = new Map((q.data?.modules ?? []).map((m) => [m.id, m]));
   const name = (id: ModuleId) => t(`items.${id}.name`, { brand: BRAND.name });
-  const toggle = async (m: ModuleState, enabled: boolean) => {
+  const toggle = async (m: ModuleState, enabled: boolean, profile?: AnalyticsProfile) => {
+    if (m.id === 'analytics' && enabled && !analyticsSwitch) return setAnalyticsSwitch(m);
+    setAnalyticsSwitch(null);
     setBusy(m.id);
     try {
-      const next = await put<ModulesView>(`/settings/modules/${m.id}`, { enabled });
+      const next = await put<ModulesView>(`/settings/modules/${m.id}`, profile ? { enabled, profile } : { enabled });
       qc.setQueryData(modulesKey, next);
       // the sidebar, the pages and the search follow the switch
       void qc.invalidateQueries({ queryKey: ['auth'] });
@@ -77,6 +82,7 @@ export function ModulesCard() {
                       {m.id === 'plantMap' ? t('mapSettings') : own ? t('ownSettings') : t('requires', { name: name(requires!.id) })}
                     </Text>
                   )}
+                  {m.id === 'analytics' && <AnalyticsModuleNotes m={m} />}
                   {m.restrictable && (
                     <Group gap={6} mt={4} wrap="wrap" data-testid={`module-${m.id}-access-mode`} data-mode={m.accessMode}>
                       <Text size="xs" c="dimmed">
@@ -105,7 +111,7 @@ export function ModulesCard() {
                     {busy === m.id && <Loader size="xs" />}
                     <Switch
                       checked={m.enabled}
-                      disabled={busy !== null}
+                      disabled={busy !== null || (!!m.notOffered && !m.enabled)}
                       onChange={(e) => void toggle(m, e.currentTarget.checked)}
                       aria-label={t('switchLabel', { name: name(m.id) })}
                     />
@@ -116,6 +122,13 @@ export function ModulesCard() {
           );
         })}
       </Stack>
+      {analyticsSwitch && (
+        <AnalyticsSwitchModal
+          m={analyticsSwitch}
+          onCancel={() => setAnalyticsSwitch(null)}
+          onConfirm={(profile) => void toggle(analyticsSwitch, true, profile)}
+        />
+      )}
       {access && (
         <ModuleAccessModal
           id={access}

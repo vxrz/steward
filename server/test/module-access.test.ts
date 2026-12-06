@@ -39,8 +39,10 @@ const restrict = (id: ModuleId, subjects: string[]) =>
 const open = (id: ModuleId) => s.api('PUT', `/settings/modules/${id}/access`, { mode: 'everyone', grants: [] });
 
 describe('the registry declares who may restrict what', () => {
-  it('every switchable module but the status pages can be restricted; the map follows the plant registry', () => {
-    for (const m of MODULES) expect(moduleRestrictable(m.id), m.id).toBe(m.switchable && m.id !== 'statusPages');
+  it('every switchable module but the status pages and usage analytics can be restricted; the map follows the plant registry', () => {
+    // usage analytics (ADR 0043): only administrators and auditors reach it, by instance role
+    const unrestrictable = new Set(['statusPages', 'analytics']);
+    for (const m of MODULES) expect(moduleRestrictable(m.id), m.id).toBe(m.switchable && !unrestrictable.has(m.id));
     expect(MODULES.find((m) => m.id === 'plantMap')?.access?.follows).toBe('plant');
     expect(moduleOfMcpTool('get_service_cost_plan')).toBe('costs');
     expect(moduleOfMcpTool('list_plant_sites')).toBe('plant');

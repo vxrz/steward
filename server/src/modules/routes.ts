@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { isModuleId, type ModuleId } from '@sm/shared';
+import { ANALYTICS_PROFILES, isModuleId, type ModuleId } from '@sm/shared';
 import { ACCESS } from '../auth/access.js';
 import { accessGrantRule } from '../auth/access-change.js';
 import { HttpError } from '../util.js';
@@ -8,12 +8,14 @@ import { modulesView, switchChanges, switchModule } from './registry.js';
 import { moduleAccessBody, moduleAccessView, moduleAccessWidens, previewModuleAccess, setModuleAccess } from './access-change.js';
 import { visibilitySummary } from './visibility.js';
 import { plantDemo } from '../plant/routes.js';
+import { switchAnalytics } from '../analytics/switch.js';
 
 /**
  * The module registry (0.11.0, ADR 0016), mounted under /api:
  *
  *   GET /api/settings/modules        every module, on or off, with its maturity (administrators)
- *   PUT /api/settings/modules/:id    { enabled } – switch one on or off (administrators, signed-in session, step-up)
+ *   PUT /api/settings/modules/:id    { enabled, profile? } – switch one on or off (administrators, signed-in session,
+ *                                    step-up); `profile` only for usage analytics at its first switch-on
  *   GET /api/settings/modules/:id/access           who uses it: everyone signed in, or selected teams and users (ADR 0034)
  *   PUT /api/settings/modules/:id/access           { mode, grants } – administrators, signed-in session; widening asks
  *                                                  for the step-up grantAccess (control point access.grant)
@@ -21,7 +23,8 @@ import { plantDemo } from '../plant/routes.js';
  *   GET /api/me/visibility           the areas the signed-in person may see (the sidebar, honest empty states)
  */
 
-const switchBody = z.object({ enabled: z.boolean() }).strict();
+// `profile`: usage analytics only, at its first switch-on (ADR 0043; analytics/switch.ts)
+const switchBody = z.object({ enabled: z.boolean(), profile: z.enum(ANALYTICS_PROFILES).optional() }).strict();
 
 const moduleParam = (req: FastifyRequest): ModuleId => {
   const id = (req.params as { id?: string }).id;
@@ -45,9 +48,13 @@ const widening = (req: FastifyRequest): boolean => {
 
 export async function moduleRoutes(app: FastifyInstance): Promise<void> {
   app.get('/settings/modules', { config: { access: ACCESS.admin } }, async () => modulesView());
-  app.put('/settings/modules/:id', { config: { access: ACCESS.adminSession, stepUp: { action: 'changeModules', when: switching } } }, async (req) =>
-    switchModule(moduleParam(req), switchBody.parse(req.body).enabled, plantDemo),
-  );
+  app.put('/settings/modules/:id', { config: { access: ACCESS.adminSession, stepUp: { action: 'changeModules', when: switching } } }, async (req) => {
+    const id = moduleParam(req);
+    const body = switchBody.parse(req.body);
+    if (id === 'analytics') return switchAnalytics(body.enabled, body.profile);
+    if (body.profile !== undefined) throw new HttpError(400, 'Only usage analytics takes a profile', 'ANALYTICS_PROFILE_NOT_ACCEPTED');
+    return switchModule(id, body.enabled, plantDemo);
+  });
   app.get('/settings/modules/:id/access', { config: { access: ACCESS.adminSession } }, async (req) => moduleAccessView(moduleParam(req)));
   app.put('/settings/modules/:id/access', { config: { access: ACCESS.adminSession, stepUp: accessGrantRule(widening, 'manageUsers') } }, async (req) =>
     setModuleAccess(moduleParam(req), moduleAccessBody.parse(req.body)),

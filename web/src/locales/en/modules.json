@@ -67,6 +67,10 @@
     "dataProducts": {
       "name": "Data products",
       "description": "Data products, data objects and the catalogue of elements on your data platforms, with ports, contracts and consumers."
+    },
+    "analytics": {
+      "name": "Usage analytics",
+      "description": "Which areas are used, how runs start and how far set-up gets – aggregated figures in {{brand}}'s own database, with a privacy profile chosen when it is first switched on. Needs the optional package zaehlwerk."
     }
   },
   "maturity": {
@@ -266,5 +270,48 @@
     "contributor": "Sees them and proposes changes",
     "manager": "Changes and manages them"
   },
-  "moduleRole": "{{module}}: {{role}}"
+  "moduleRole": "{{module}}: {{role}}",
+  "analytics": {
+    "notOffered": {
+      "disabled": "Not offered: the operator switched usage analytics off (SM_ANALYTICS=off).",
+      "packageMissing": "Not offered: the optional package zaehlwerk is not installed.",
+      "profilePinned": "Not offered: the operator pinned the profile {{pinned}}, but the data was collected under {{profile}}. Delete the analytics data to start again under {{pinned}}."
+    },
+    "storedProfile": "Profile: {{profile}}",
+    "switch": {
+      "title": "Switch on usage analytics",
+      "intro": "{{brand}} records aggregated usage in its own database: page views by route, how runs start and how far set-up gets. No process, platform, team or user names are recorded.",
+      "choose": "Privacy profile",
+      "stored": "The data is collected under the profile {{profile}}, chosen when the module was first switched on. To change it, delete the analytics data.",
+      "pinned": "The operator pinned the profile {{profile}} (SM_ANALYTICS_PROFILE).",
+      "worksCouncil": "Analysing how employees use a tool may need the works council's co-determination (in Germany § 87 (1) no. 6 BetrVG), and data-protection law applies. Switch it on only once that is settled. Every switch and every query is audited.",
+      "docs": "What is stored, and the works-agreement annex",
+      "cancel": "Cancel",
+      "confirm": "Switch on"
+    },
+    "stores": {
+      "k": "Smallest group shown (k)",
+      "raw": "Raw events kept",
+      "hourly": "Hourly figures kept",
+      "daily": "Daily figures kept"
+    },
+    "profiles": {
+      "internal-betrvg": {
+        "label": "internal-betrvg (recommended for employees in Germany)",
+        "description": "No IP addresses, user agents, raw URLs or user ids; visitor hashes salted per day, the salt deleted at day close; only daily figures are kept.",
+        "k": "5",
+        "raw": "until day close",
+        "hourly": "none",
+        "daily": "25 months"
+      },
+      "product": {
+        "label": "product (for product analytics)",
+        "description": "Keeps raw events with a day-salted visitor identifier for 30 days and hourly figures. Needs a documented purpose and legal basis; not meant for employees in Germany.",
+        "k": "5",
+        "raw": "30 days",
+        "hourly": "13 months",
+        "daily": "25 months"
+      }
+    }
+  }
 }

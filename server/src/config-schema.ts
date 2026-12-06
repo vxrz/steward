@@ -555,6 +555,17 @@ export const VARS = {
     description:
       'How log lines carry their level: `number` (pino: `"level":30`) or `label` (`"level":"info"`, for Loki, Elasticsearch or Cloud Logging pipelines that expect words)',
   }),
+  SM_ANALYTICS: v(oneOf(['auto', 'off'] as const), {
+    group: 'Logging, tracing and error reporting',
+    default: 'auto',
+    description:
+      'Usage analytics (ADR 0043, docs/MODULES.md#usage-analytics): `auto` offers the module under Settings → Modules when the optional package `zaehlwerk` is installed – it stays off until an administrator switches it on; `off` does not offer it. Stored data is still cleaned up.',
+  }),
+  SM_ANALYTICS_PROFILE: v(oneOf(['internal-betrvg', 'product'] as const), {
+    group: 'Logging, tracing and error reporting',
+    description:
+      'Pins the privacy profile of usage analytics (`internal-betrvg` or `product`): the switch-on offers no choice. When it differs from the profile stored at the first switch-on, the module is not offered until the analytics data is deleted.',
+  }),
   OTEL_EXPORTER_OTLP_ENDPOINT: v(text(), {
     group: 'Logging, tracing and error reporting',
     description: 'Turns on OpenTelemetry tracing (OTLP/HTTP). Standard `OTEL_*` variables apply, e.g. `OTEL_SERVICE_NAME` and `OTEL_EXPORTER_OTLP_HEADERS`.',

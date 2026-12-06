@@ -1,0 +1,242 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { setEnv, setup, startTestServer, type Client, type TestServer } from './helpers.js';
+
+/**
+ * Usage analytics (ADR 0043, #338): the module `analytics`, off by default and offered only with the optional package
+ * `zaehlwerk`. The profile is chosen at the first switch-on (or pinned by the operator); switching off stops answering,
+ * not clean-up; Delete analytics data empties Zählwerk's tables without its code. Every query is audited, with no
+ * filter value and no answer.
+ */
+
+// the optional package (the CI job with npm ci --omit=optional runs without it: the module is not offered then)
+const ZAEHLWERK = await import('zaehlwerk').then(
+  () => true,
+  () => false,
+);
+
+let s: TestServer;
+const PW = 'Demo-password-1';
+const as = (user: string, opts?: { autoStepUp?: boolean }) => s.as(user, PW, opts);
+
+const status = async (c: Client, method: string, url: string, body?: unknown) => {
+  try {
+    await c(method, url, body);
+    return { status: 200, code: '' };
+  } catch (e) {
+    const err = e as { status: number; body?: { code?: string } };
+    return { status: err.status, code: err.body?.code ?? '' };
+  }
+};
+
+const tables = async () => (await import('../src/analytics/state.js')).analyticsTables().sort();
+const view = async () => (await s.api('GET', '/settings/modules')).modules.find((m: { id: string }) => m.id === 'analytics');
+const auditOf = async (action: string) =>
+  (await s.api('GET', `/audit?action=${action}&limit=50`)) as { action: string; entityType: string; entityId: string; details: any }[];
+
+beforeAll(async () => {
+  s = await startTestServer();
+  await setup(s);
+  await s.api('POST', '/demo/setup', {});
+});
+afterEach(async () => {
+  await setEnv({ SM_ANALYTICS: undefined, SM_ANALYTICS_PROFILE: undefined });
+});
+afterAll(async () => {
+  (await import('../src/jobs/registry.js')).resetJobs();
+  await (await import('../src/analytics/instance.js')).closeAnalytics();
+  await s?.app.close();
+});
+
+describe('usage analytics, never switched on', () => {
+  it('is off: routes 404, no zw_ tables', async () => {
+    expect(await view()).toMatchObject({ enabled: false, defaultOn: false, profile: null });
+    expect((await view()).notOffered).toBe(ZAEHLWERK ? undefined : 'packageMissing');
+    expect(await status(s.api, 'GET', '/analytics/api/v1/meta')).toEqual({ status: 404, code: 'MODULE_OFF' });
+    expect(await status(s.api, 'GET', '/analytics/dashboard.js')).toEqual({ status: 404, code: 'MODULE_OFF' });
+    expect((await s.api('GET', '/auth/status')).me.capabilities.modules.analytics).toBe(false);
+    expect(await tables()).toEqual([]);
+  });
+
+  it.runIf(!ZAEHLWERK)('without the package installed: not offered, switching on refused', async () => {
+    expect(await status(s.api, 'PUT', '/settings/modules/analytics', { enabled: true, profile: 'internal-betrvg' })).toEqual({
+      status: 409,
+      code: 'ANALYTICS_NOT_OFFERED',
+    });
+    expect(await view()).toMatchObject({ enabled: false, notOffered: 'packageMissing', profile: null });
+    expect(await tables()).toEqual([]);
+  });
+
+  it.runIf(ZAEHLWERK)('is not offered without the package, or with SM_ANALYTICS=off', async () => {
+    const state = await import('../src/analytics/state.js');
+    state.setZaehlwerkLoaderForTest(() => Promise.reject(new Error('Cannot find package zaehlwerk')));
+    try {
+      expect(await state.loadZaehlwerk()).toBeNull();
+      expect((await view()).notOffered).toBe('packageMissing');
+      expect(await status(s.api, 'PUT', '/settings/modules/analytics', { enabled: true, profile: 'internal-betrvg' })).toEqual({
+        status: 409,
+        code: 'ANALYTICS_NOT_OFFERED',
+      });
+    } finally {
+      state.setZaehlwerkLoaderForTest(null);
+      await state.loadZaehlwerk();
+    }
+    await setEnv({ SM_ANALYTICS: 'off' });
+    expect((await view()).notOffered).toBe('disabled');
+    expect(await status(s.api, 'PUT', '/settings/modules/analytics', { enabled: true, profile: 'internal-betrvg' })).toEqual({
+      status: 409,
+      code: 'ANALYTICS_NOT_OFFERED',
+    });
+    await setEnv({ SM_ANALYTICS: undefined });
+    expect((await view()).notOffered).toBeUndefined();
+    expect(await tables()).toEqual([]);
+  });
+});
+
+describe.runIf(ZAEHLWERK)('switching usage analytics on and off', () => {
+  it('asks for a profile at the first switch-on, with a step-up, and audits the choice', async () => {
+    const admin = await s.as('admin', 'Admin-password-1', { autoStepUp: false });
+    await admin('DELETE', '/auth/step-up');
+    expect(await status(admin, 'PUT', '/settings/modules/analytics', { enabled: true, profile: 'internal-betrvg' })).toEqual({
+      status: 403,
+      code: 'STEP_UP_REQUIRED',
+    });
+    expect(await status(await as('dana'), 'PUT', '/settings/modules/analytics', { enabled: true, profile: 'internal-betrvg' })).toMatchObject({ status: 403 });
+    expect(await status(s.api, 'PUT', '/settings/modules/analytics', { enabled: true })).toEqual({ status: 400, code: 'ANALYTICS_PROFILE_REQUIRED' });
+    expect(await status(s.api, 'PUT', '/settings/modules/costs', { enabled: true, profile: 'product' })).toEqual({
+      status: 400,
+      code: 'ANALYTICS_PROFILE_NOT_ACCEPTED',
+    });
+    expect(await status(s.api, 'PUT', '/settings/modules/analytics', { enabled: true, profile: 'public-site' })).toMatchObject({ status: 400 });
+    expect(await tables()).toEqual([]);
+
+    await s.api('PUT', '/settings/modules/analytics', { enabled: true, profile: 'internal-betrvg' });
+    expect(await view()).toMatchObject({ enabled: true, profile: 'internal-betrvg' });
+    expect((await s.api('GET', '/auth/status')).me.capabilities.modules.analytics).toBe(true);
+    // the instance migrated Zählwerk's tables
+    expect(await tables()).toEqual(['zw_access_log', 'zw_events', 'zw_meta', 'zw_rollup_day', 'zw_rollup_hour', 'zw_salt']);
+    const [chosen] = await auditOf('analytics.profile_chosen');
+    expect(chosen).toMatchObject({ entityType: 'module', entityId: 'analytics', details: { profile: 'internal-betrvg', pinned: false } });
+    expect((await auditOf('module.enabled')).map((e) => e.entityId)).toContain('module:analytics');
+    // the profile is chosen once: changing it means deleting the data
+    expect(await status(s.api, 'PUT', '/settings/modules/analytics', { enabled: true, profile: 'product' })).toEqual({
+      status: 400,
+      code: 'ANALYTICS_PROFILE_NOT_ACCEPTED',
+    });
+    expect(await status(s.api, 'PUT', '/settings/modules/analytics', { enabled: false, profile: 'product' })).toEqual({
+      status: 400,
+      code: 'ANALYTICS_PROFILE_NOT_ACCEPTED',
+    });
+  });
+
+  it('answers administrators; auditors read only the access log; other roles get 403', async () => {
+    const meta = await s.api('GET', '/analytics/api/v1/meta');
+    expect(meta).toMatchObject({ profile: 'internal-betrvg', k: 5, access_log: true });
+    // the dashboard component: a static script under the app's own CSP (script-src 'self'), never without sign-in
+    const script = await s.api('GET', '/analytics/dashboard.js');
+    expect(typeof script === 'string' ? script : JSON.stringify(script)).toContain('zaehlwerk-dashboard');
+    expect((await fetch(`${s.base}/api/analytics/dashboard.js`)).status).toBe(401);
+
+    const audrey = await as('audrey');
+    expect(await status(audrey, 'GET', '/analytics/api/v1/meta')).toMatchObject({ status: 403 });
+    expect(await status(audrey, 'GET', '/analytics/api/v1/stats?metrics=events&period=7d')).toMatchObject({ status: 403 });
+    expect((await audrey('GET', '/analytics/api/v1/access-log')).entries.length).toBeGreaterThan(0);
+    for (const user of ['dana', 'olivia', 'adam', 'vera']) {
+      const c = await as(user);
+      expect(await status(c, 'GET', '/analytics/api/v1/meta'), user).toMatchObject({ status: 403 });
+      expect(await status(c, 'GET', '/analytics/api/v1/access-log'), user).toMatchObject({ status: 403 });
+      expect(await status(c, 'GET', '/analytics/dashboard.js'), user).toMatchObject({ status: 403 });
+    }
+  });
+
+  it('audits every query with its shape: names of filters, never their values or the answer', async () => {
+    const before = (await auditOf('analytics.query')).length;
+    await s.api('GET', '/analytics/api/v1/stats?metrics=events&dimension=name&period=7d&filter.name=secret-event-name');
+    await (
+      await as('audrey')
+    )('GET', '/analytics/api/v1/access-log?outcome=answered');
+    const entries = await auditOf('analytics.query');
+    expect(entries.length).toBe(before + 2);
+    const [log, stats] = entries;
+    expect(stats).toMatchObject({
+      entityType: 'module',
+      entityId: 'analytics',
+      details: { action: 'stats', metrics: ['events'], dimensions: ['name'], filters: ['name'], outcome: 'answered' },
+    });
+    expect(stats.details.period.from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(log.details).toEqual({ action: 'access_log', format: 'json', filters: ['outcome'], outcome: 'answered' });
+    expect(JSON.stringify(entries)).not.toContain('secret-event-name');
+    expect(JSON.stringify(entries)).not.toContain('rows');
+    // a refused question keeps the same shape, with the refusal as its outcome
+    expect(await status(s.api, 'GET', '/analytics/api/v1/stats?metrics=events&period=7d&filter.secret-filter=x')).toMatchObject({ status: 400 });
+    const [refused] = await auditOf('analytics.query');
+    expect(refused.details).toMatchObject({ action: 'stats', metrics: ['events'], dimensions: [] });
+    expect(refused.details.outcome).not.toBe('answered');
+    expect(JSON.stringify(refused)).not.toContain('secret-filter=x');
+  });
+
+  it('switched off: 404 and the stored profile kept; switched on again without a choice', async () => {
+    const admin = await s.as('admin', 'Admin-password-1', { autoStepUp: false });
+    await admin('DELETE', '/auth/step-up');
+    expect(await status(admin, 'PUT', '/settings/modules/analytics', { enabled: false })).toEqual({ status: 403, code: 'STEP_UP_REQUIRED' });
+    expect(await view()).toMatchObject({ enabled: true });
+    await s.api('PUT', '/settings/modules/analytics', { enabled: false });
+    expect((await auditOf('module.disabled')).map((e) => e.entityId)).toContain('module:analytics');
+    expect(await status(s.api, 'GET', '/analytics/api/v1/meta')).toEqual({ status: 404, code: 'MODULE_OFF' });
+    expect(await view()).toMatchObject({ enabled: false, profile: 'internal-betrvg' });
+    // switched on again: the stored profile, no choice
+    await s.api('PUT', '/settings/modules/analytics', { enabled: true });
+    expect(await view()).toMatchObject({ enabled: true, profile: 'internal-betrvg' });
+  });
+});
+
+describe.runIf(ZAEHLWERK)('the operator pin (SM_ANALYTICS_PROFILE)', () => {
+  it('a differing pin: not offered, nothing answered; removing the pin keeps the stored profile', async () => {
+    await setEnv({ SM_ANALYTICS_PROFILE: 'product' });
+    expect(await view()).toMatchObject({ enabled: false, notOffered: 'profilePinned', profile: 'internal-betrvg', pinnedProfile: 'product' });
+    expect(await status(s.api, 'GET', '/analytics/api/v1/meta')).toEqual({ status: 404, code: 'MODULE_OFF' });
+    expect((await s.api('GET', '/auth/status')).me.capabilities.modules.analytics).toBe(false);
+    expect(await status(s.api, 'PUT', '/settings/modules/analytics', { enabled: true })).toEqual({ status: 409, code: 'ANALYTICS_NOT_OFFERED' });
+    await setEnv({ SM_ANALYTICS_PROFILE: undefined });
+    expect(await view()).toMatchObject({ enabled: true, profile: 'internal-betrvg', pinnedProfile: null });
+    expect((await s.api('GET', '/analytics/api/v1/meta')).profile).toBe('internal-betrvg');
+  });
+});
+
+describe.runIf(ZAEHLWERK)('the operator pin with nothing stored', () => {
+  it('a pin with nothing stored is stored at the switch-on; another profile is refused', async () => {
+    // nothing stored (as after deleting the data): switched off, the instance closed, the profile cleared
+    await s.api('PUT', '/settings/modules/analytics', { enabled: false });
+    await (await import('../src/analytics/instance.js')).closeAnalytics();
+    (await import('../src/settings.js')).writeSetting('analytics.settings', null);
+    await setEnv({ SM_ANALYTICS_PROFILE: 'product' });
+    expect(await status(s.api, 'PUT', '/settings/modules/analytics', { enabled: true, profile: 'internal-betrvg' })).toEqual({
+      status: 400,
+      code: 'ANALYTICS_PROFILE_PINNED',
+    });
+    await s.api('PUT', '/settings/modules/analytics', { enabled: true });
+    expect(await view()).toMatchObject({ enabled: true, profile: 'product', pinnedProfile: 'product' });
+    expect((await s.api('GET', '/analytics/api/v1/meta')).profile).toBe('product');
+    const [chosen] = await auditOf('analytics.profile_chosen');
+    expect(chosen.details).toMatchObject({ profile: 'product', pinned: true });
+  });
+});
+
+describe.runIf(ZAEHLWERK)('two first switch-ons at once', () => {
+  it('only one stores its profile; the other is refused', async () => {
+    await s.api('PUT', '/settings/modules/analytics', { enabled: false });
+    await (await import('../src/analytics/instance.js')).closeAnalytics();
+    (await import('../src/settings.js')).writeSetting('analytics.settings', null);
+    const before = (await auditOf('analytics.profile_chosen')).length;
+    const { switchAnalytics } = await import('../src/analytics/switch.js');
+    const { runAs } = await import('../src/auth/context.js');
+    const { findUserByName, toAuthUser } = await import('../src/auth/users.js');
+    const admin = toAuthUser(findUserByName('admin')!);
+    // started together: both before either has stored anything
+    const results = await Promise.allSettled((['internal-betrvg', 'product'] as const).map((profile) => runAs(admin, () => switchAnalytics(true, profile))));
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+    expect(((results[1] as PromiseRejectedResult).reason as { code?: string }).code).toBe('ANALYTICS_PROFILE_NOT_ACCEPTED');
+    expect((await auditOf('analytics.profile_chosen')).length).toBe(before + 1);
+    expect(await view()).toMatchObject({ enabled: true, profile: 'internal-betrvg' });
+    expect((await s.api('GET', '/analytics/api/v1/meta')).profile).toBe('internal-betrvg');
+  });
+});

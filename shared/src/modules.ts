@@ -30,6 +30,7 @@ export const MODULE_IDS = [
   'plant',
   'plantMap',
   'dataProducts',
+  'analytics',
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 export const isModuleId = (x: unknown): x is ModuleId => typeof x === 'string' && (MODULE_IDS as readonly string[]).includes(x);
@@ -461,6 +462,21 @@ export const MODULES: readonly ModuleDef[] = [
       itemKinds: ['data_product', 'data_object', 'data_element', 'data_domain', 'data-product', 'data-object'],
     },
   },
+  {
+    // ADR 0043: usage analytics with Zählwerk (optional package), off by default; offered only when the package is
+    // installed, SM_ANALYTICS is not off and the operator's pinned profile matches the stored one (server/src/analytics)
+    id: 'analytics',
+    name: 'Usage analytics',
+    maturity: 'preview',
+    defaultOn: false,
+    switchable: true,
+    nav: [],
+    pages: ['/system/analytics'],
+    routes: ['/api/analytics'],
+    jobs: [],
+    // only administrators and auditors reach it anyway
+    access: { restrictable: false },
+  },
 ];
 
 const BY_ID = new Map(MODULES.map((m) => [m.id, m]));
@@ -719,7 +735,23 @@ export interface ModuleState {
   accessMode: ModuleAccessMode;
   /** The module roles it declares (0.23.0), lowest first */
   roles: ModuleRole[];
+  /**
+   * Why it is not offered and cannot be switched on (usage analytics, ADR 0043): SM_ANALYTICS=off, the optional
+   * package is not installed, or the operator's pinned profile differs from the stored one. Absent: offered.
+   */
+  notOffered?: ModuleNotOffered;
+  /** Usage analytics: the stored profile, chosen at the first switch-on (null: none yet) */
+  profile?: AnalyticsProfile | null;
+  /** Usage analytics: the profile the operator pinned (SM_ANALYTICS_PROFILE), if any */
+  pinnedProfile?: AnalyticsProfile | null;
 }
+
+export const MODULE_NOT_OFFERED = ['disabled', 'packageMissing', 'profilePinned'] as const;
+export type ModuleNotOffered = (typeof MODULE_NOT_OFFERED)[number];
+
+/** The privacy profiles of usage analytics Steward offers (ADR 0043); `public-site` is not offered */
+export const ANALYTICS_PROFILES = ['internal-betrvg', 'product'] as const;
+export type AnalyticsProfile = (typeof ANALYTICS_PROFILES)[number];
 
 export interface ModulesView {
   modules: ModuleState[];
