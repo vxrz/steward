@@ -11,6 +11,8 @@ import { moduleEnabled, moduleOff } from '../modules/registry.js';
 /** The module a job belongs to (shared/src/modules.ts): it does not run while the module is switched off (ADR 0016). */
 const moduleOfJob = (name: string): ModuleId | undefined => MODULES.find((m) => m.jobs.includes(name))?.id;
 const switchedOff = (name: string): ModuleId | undefined => {
+  // a clean-up job runs while its module is off (usage analytics, ADR 0043: collection stops, clean-up does not)
+  if (jobs.get(name)?.def.whileModuleOff) return undefined;
   const id = moduleOfJob(name);
   return id && !moduleEnabled(id) ? id : undefined;
 };
@@ -39,6 +41,8 @@ export interface JobDefinition {
   firstRunAfterMs?: number;
   /** Longest expected run; longer runs are recorded as timed out. */
   timeoutMs: number;
+  /** Runs while its module is switched off, too (clean-up of data stored; ADR 0043) */
+  whileModuleOff?: boolean;
   run: (signal: AbortSignal) => unknown;
 }
 

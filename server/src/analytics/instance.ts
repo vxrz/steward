@@ -9,7 +9,8 @@ import { loadZaehlwerk } from './state.js';
 
 /**
  * The Zählwerk instance of usage analytics (ADR 0043). Created at the first switch-on – which runs Zählwerk's own
- * migrations (its `zw_` tables) – and at start-up whenever a profile is stored. It stays open while the module is off.
+ * migrations (its `zw_` tables) – and at start-up whenever a profile is stored. It stays open while the module is off,
+ * so the data stored keeps being cleaned up (job.ts); deleting the data closes it (delete.ts).
  */
 
 /** Where Zählwerk's handler answers; Steward's own routes forward the full URL (routes.ts). */
@@ -77,7 +78,7 @@ function auditQuery(entry: AccessEntry): void {
 }
 
 let current: { zw: Zaehlwerk; profile: AnalyticsProfile } | null = null;
-// opening and closing run one after the other: a request and the switch can both open the instance
+// opening, closing and deleting run one after the other: the job, a request and the switch can all open the instance
 let queue: Promise<unknown> = Promise.resolve();
 function serial<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(fn);
@@ -131,4 +132,12 @@ export function openAnalytics(profile: AnalyticsProfile): Promise<Zaehlwerk> {
 /** Closes the instance (shut-down; tests). The database stays open. */
 export function closeAnalytics(): Promise<void> {
   return serial(closeNow);
+}
+
+/** Runs `fn` with the instance closed, and no open in between (deleting the data). */
+export function withAnalyticsClosed<T>(fn: () => T): Promise<T> {
+  return serial(async () => {
+    await closeNow();
+    return fn();
+  });
 }

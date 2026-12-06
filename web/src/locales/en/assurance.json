@@ -369,6 +369,12 @@
         "description": "Turning an optional area (costs, data contracts, compliance, status pages and others) on or off for everyone: its pages, routes and background jobs come or go. Its data stays."
       }
     },
+    "analytics": {
+      "delete": {
+        "label": "Delete the usage analytics data",
+        "description": "Empties the tables of usage analytics and clears the stored profile, for good. The module is switched off; the next switch-on asks for a profile again."
+      }
+    },
     "platform": {
       "privilegedIdentity": {
         "label": "Use a privileged platform identity",

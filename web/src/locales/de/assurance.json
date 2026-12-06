@@ -369,6 +369,12 @@
         "description": "Einen optionalen Bereich (Kosten, Datenverträge, Compliance, Statusseiten und andere) für alle ein- oder ausschalten: seine Seiten, Routen und Hintergrundaufgaben kommen oder gehen. Seine Daten bleiben."
       }
     },
+    "analytics": {
+      "delete": {
+        "label": "Die Daten der Nutzungsanalyse löschen",
+        "description": "Leert die Tabellen der Nutzungsanalyse und entfernt das gespeicherte Profil, endgültig. Das Modul wird ausgeschaltet; beim nächsten Einschalten wird erneut nach einem Profil gefragt."
+      }
+    },
     "platform": {
       "privilegedIdentity": {
         "label": "Eine privilegierte Plattform-Identität verwenden",

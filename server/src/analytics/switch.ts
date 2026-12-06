@@ -9,8 +9,9 @@ import { closeAnalytics, openAnalytics } from './instance.js';
 
 /**
  * Switching usage analytics on or off (PUT /api/settings/modules/analytics, ADR 0043). The first switch-on chooses the
- * profile: the body's `profile`, or the operator's pin (SM_ANALYTICS_PROFILE). It is accepted only then. Switching off stops
- * recording and answering; the instance stays open.
+ * profile: the body's `profile`, or the operator's pin (SM_ANALYTICS_PROFILE). It is accepted only then – changing it
+ * means deleting the data (delete.ts). Switching off only stops recording and answering: the instance stays open,
+ * so the job keeps cleaning up what is stored.
  */
 export async function switchAnalytics(enabled: boolean, profile: AnalyticsProfile | undefined): Promise<ModulesView> {
   const stored = storedProfile();
