@@ -296,3 +296,25 @@ describe.runIf(ZAEHLWERK)('two first switch-ons at once', () => {
     expect((await s.api('GET', '/analytics/api/v1/meta')).profile).toBe('internal-betrvg');
   });
 });
+
+describe.runIf(ZAEHLWERK)('a switch-on during a deletion', () => {
+  it('runs after it: the module is never left on without a profile', async () => {
+    // a profile stored, the module off
+    await s.api('PUT', '/settings/modules/analytics', { enabled: false });
+    await (await import('../src/analytics/instance.js')).closeAnalytics();
+    (await import('../src/settings.js')).writeSetting('analytics.settings', null);
+    await s.api('PUT', '/settings/modules/analytics', { enabled: true, profile: 'internal-betrvg' });
+    await s.api('PUT', '/settings/modules/analytics', { enabled: false });
+    const { switchAnalytics } = await import('../src/analytics/switch.js');
+    const { deleteAnalyticsData } = await import('../src/analytics/delete.js');
+    const { runAs } = await import('../src/auth/context.js');
+    const { findUserByName, toAuthUser } = await import('../src/auth/users.js');
+    const admin = toAuthUser(findUserByName('admin')!);
+    // started together: the switch-on still sees the stored profile when it starts
+    const [deleted, switched] = await Promise.allSettled([runAs(admin, () => deleteAnalyticsData()), runAs(admin, () => switchAnalytics(true, undefined))]);
+    expect(deleted.status).toBe('fulfilled');
+    expect(switched.status).toBe('rejected');
+    expect(((switched as PromiseRejectedResult).reason as { code?: string }).code).toBe('ANALYTICS_PROFILE_REQUIRED');
+    expect(await view()).toMatchObject({ enabled: false, profile: null });
+  });
+});
