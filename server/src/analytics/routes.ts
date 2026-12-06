@@ -15,11 +15,21 @@ import { initRunAnalytics } from './runs.js';
  *   GET /api/analytics/api/v1/meta, /stats   administrators (signed-in session)
  *   GET /api/analytics/api/v1/access-log     auditors and administrators (instance roles)
  *   GET /api/analytics/dashboard.js          the dashboard component, a static file under the existing CSP
+ *   POST /api/analytics/collect              the web app's page view: any signed-in person's own browser session (no
+ *                                            API token), status viewers and module-only users included; only the route
+ *                                            templates of the web app (PAGE_ROUTES) are accepted
  *   DELETE /api/settings/analytics/data      administrators, step-up deleteAnalyticsData – also while the module is
  *                                            off or not offered, and without the package
  */
 
+const COLLECT = { auth: 'session', statusViewer: true, plantViewer: true } as const satisfies RouteAccess;
 const AUDITOR_OR_ADMIN = { auth: 'session', roles: ['auditor', 'admin'] } as const satisfies RouteAccess;
+
+/** The request body as Zählwerk reads it: text (`text/plain`) or JSON, already parsed by Fastify. */
+function bodyOf(req: FastifyRequest): string | undefined {
+  if (req.method !== 'POST' || req.body === undefined || req.body === null) return undefined;
+  return typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+}
 
 async function forward(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const profile = storedProfile();
@@ -32,10 +42,15 @@ async function forward(req: FastifyRequest, reply: FastifyReply): Promise<Fastif
   }
   // only the path and the query count; the host is never read
   const url = new URL(req.url, 'http://steward.invalid');
-  const res = await zw.handler(new Request(url, { method: req.method, headers }), { request: req, actor: me().id });
+  const body = bodyOf(req);
+  // the body is read again here: its length is the one Zählwerk checks against its limit
+  if (body !== undefined) headers.set('content-length', String(Buffer.byteLength(body)));
+  // remoteAddress: Zählwerk's rate limit counts per client address (Fastify's, behind the proxies it trusts); it is
+  // never stored
+  const res = await zw.handler(new Request(url, { method: req.method, headers, body }), { request: req, actor: me().id, remoteAddress: req.ip });
   reply.code(res.status);
   res.headers.forEach((value, name) => void reply.header(name, value));
-  return reply.send(res.status === 304 ? undefined : Buffer.from(await res.arrayBuffer()));
+  return reply.send(res.status === 304 || res.status === 204 ? undefined : Buffer.from(await res.arrayBuffer()));
 }
 
 export async function analyticsRoutes(app: FastifyInstance): Promise<void> {
@@ -54,6 +69,9 @@ export async function analyticsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/analytics/api/v1/meta', { config: { access: ACCESS.adminSession } }, forward);
   app.get('/analytics/api/v1/stats', { config: { access: ACCESS.adminSession } }, forward);
   app.get('/analytics/api/v1/access-log', { config: { access: AUDITOR_OR_ADMIN } }, forward);
+  // any signed-in person's page view (the web app sends it while the module is on; app.ts answers 404 MODULE_OFF
+  // otherwise). A session, not a token: it is the browser's own. Status viewers and module-only users navigate too.
+  app.post('/analytics/collect', { config: { access: COLLECT } }, forward);
   app.get('/analytics/dashboard.js', { config: { access: ACCESS.adminSession } }, forward);
   app.delete('/settings/analytics/data', { config: { access: ACCESS.adminSession, stepUp: { action: 'deleteAnalyticsData' } } }, async () =>
     deleteAnalyticsData(),

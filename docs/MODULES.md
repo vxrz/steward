@@ -129,6 +129,8 @@ Otherwise _Settings → Modules_ says why it is not offered, and it cannot be sw
 - **Operator pin:** `SM_ANALYTICS_PROFILE` fixes the profile, and the dialog offers no choice. With nothing stored, the first switch-on stores the pin. A pin that differs from the stored profile keeps the module from being offered – nothing is recorded or answered until the data is deleted; clean-up of what is stored goes on under the stored profile. Removing the pin keeps the stored profile.
 - **Changing the profile** means deleting the analytics data first, so data collected under one profile is never read or kept under another.
 
+**Page views.** While the module is on, the web app reports each navigation to Zählwerk's collector (`POST /api/analytics/collect`) with the route template of the page – `/runs/:id`, never `/runs/run_8f3a` – so no team, user or item name leaves the browser, and Zählwerk stores no address, user agent or user id under `internal-betrvg`. Nothing is sent for a page the person may not open: its module is off or not theirs ([module access](MODULES.md#who-may-use-a-module)). The templates are the route table of the web app (`PAGE_ROUTES` in `shared/src/pageRoutes.ts`, kept in step with `web/src/App.tsx` by a test); the collector refuses anything else. Every signed-in person's own browser session may send a page view – status viewers and module-only users included, API tokens not – and the route answers `404 MODULE_OFF` while the module is off. Switched off, the web app makes no request at all.
+
 **What is recorded.** Nothing team-scoped and nothing personal: no process, platform, team or user names, no ids. Zählwerk drops every event and property outside this list.
 
 - `process.run_started` from the `run.started` event, with `trigger` (as the engine has it) and `via` (`ui`, `api` for a request with an API token, or `mcp`; missing when the start does not say). Debug, test and dry runs, and runs that resume after a restart or a wait, are not recorded. `via` is only on the event: it is neither stored with the run nor part of any hash.
@@ -142,7 +144,7 @@ Otherwise _Settings → Modules_ says why it is not offered, and it cannot be sw
 
 **Storage.** Zählwerk's tables (`zw_events`, `zw_salt`, `zw_rollup_hour`, `zw_rollup_day`, `zw_access_log`, `zw_meta`) are in Steward's database, on SQLite and PostgreSQL, created by Zählwerk's own migrations at the first switch-on. Backups include them; migration packages do not carry them ([MIGRATION.md](MIGRATION.md)).
 
-API: `PUT /api/settings/modules/analytics` with `{ "enabled": true, "profile": "internal-betrvg" }` at the first switch-on (`profile` is refused later, and for every other module); `GET /api/analytics/api/v1/meta`, `/stats` and `/access-log` (Zählwerk's query API); `GET /api/analytics/dashboard.js` (the dashboard component).
+API: `PUT /api/settings/modules/analytics` with `{ "enabled": true, "profile": "internal-betrvg" }` at the first switch-on (`profile` is refused later, and for every other module); `GET /api/analytics/api/v1/meta`, `/stats` and `/access-log` (Zählwerk's query API); `GET /api/analytics/dashboard.js` (the dashboard component); `POST /api/analytics/collect` (a page view, from the web app).
 
 ## Maturity
 

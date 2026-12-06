@@ -105,6 +105,7 @@ export * from './dataProductGovernance.js';
 export * from './dataProductSemantic.js';
 export * from './libraries.js';
 export * from './modules.js';
+export * from './pageRoutes.js';
 export * from './platformKinds.js';
 export * from './checkTypes.js';
 export * from './monitorStates.js';

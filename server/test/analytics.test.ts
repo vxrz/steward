@@ -1,5 +1,6 @@
+import { PAGE_ROUTES } from '@sm/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { setEnv, setup, startTestServer, type Client, type TestServer } from './helpers.js';
+import { ADMIN, authHeaders, loginCookie, setEnv, setup, startTestServer, type Client, type TestServer } from './helpers.js';
 
 /**
  * Usage analytics (ADR 0043, #338): the module `analytics`, off by default and offered only with the optional package
@@ -154,6 +155,58 @@ describe.runIf(ZAEHLWERK)('switching usage analytics on and off', () => {
     }
   });
 
+  it("takes the web app's page views from every signed-in person: templates of the route table only", async () => {
+    const d = await db();
+    const count = () => rows('zw_events');
+    const before = await count();
+    // every template of the web app is one the collector accepts (none refused as no template)
+    for (const route of PAGE_ROUTES) await s.api('POST', '/analytics/collect', { route });
+    expect(await count()).toBe(before + PAGE_ROUTES.length);
+    // not an address, an id, a name or anything else: counted as dropped, never stored
+    for (const route of ['/runs/run_1234567890abcdef', '/teams/Payments', '/users/jane@acme.example', '/runs?x=1', '/system/unknown', 'runs', '']) {
+      expect(await status(s.api, 'POST', '/analytics/collect', { route }), route).toMatchObject({ status: 400 });
+    }
+    expect(await status(s.api, 'POST', '/analytics/collect', { route: '/runs', extra: 1 })).toMatchObject({ status: 400 });
+    expect(await count()).toBe(before + PAGE_ROUTES.length);
+    const stored = d.all<Record<string, unknown>>('SELECT * FROM zw_events ORDER BY ts DESC LIMIT 5');
+    expect(JSON.stringify(stored)).not.toMatch(/run_1234567890abcdef|Payments|jane@acme/);
+    // text/plain, like a browser's beacon
+    const cookie = await loginCookie(s.base, ADMIN.username, ADMIN.password);
+    const res = await fetch(`${s.base}/api/analytics/collect`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain;charset=UTF-8', 'x-sm-client': '1', ...authHeaders(cookie) },
+      body: JSON.stringify({ route: '/runs/:id' }),
+    });
+    expect(res.status).toBe(204);
+    expect(await count()).toBe(before + PAGE_ROUTES.length + 1);
+
+    // any signed-in person's own session: every role, not only the people who may read the figures
+    for (const user of ['audrey', 'dana', 'olivia', 'adam', 'vera']) {
+      expect(await status(await as(user), 'POST', '/analytics/collect', { route: '/runs' }), user).toEqual({ status: 200, code: '' });
+    }
+    // never without a session, and never with an API token
+    expect(
+      (
+        await fetch(`${s.base}/api/analytics/collect`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-sm-client': '1' },
+          body: '{"route":"/runs"}',
+        })
+      ).status,
+    ).toBe(401);
+    const token = (await s.api('POST', '/me/tokens', { name: 'analytics-test', scope: 'full' })) as { token: string };
+    const viaToken = await fetch(`${s.base}/api/analytics/collect`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-sm-client': '1', authorization: `Bearer ${token.token}` },
+      body: '{"route":"/runs"}',
+    });
+    expect(viaToken.status).toBe(403);
+    // a collect is no query: nothing is written to the audit log
+    expect((await auditOf('analytics.query')).every((e) => e.details?.action === 'stats' || e.details?.action === 'access_log')).toBe(true);
+    // the later tests count what they record themselves
+    d.run('DELETE FROM zw_events');
+  });
+
   it('audits every query with its shape: names of filters, never their values or the answer', async () => {
     const before = (await auditOf('analytics.query')).length;
     await s.api('GET', '/analytics/api/v1/stats?metrics=events&dimension=name&period=7d&filter.name=secret-event-name');
@@ -188,6 +241,10 @@ describe.runIf(ZAEHLWERK)('switching usage analytics on and off', () => {
     await s.api('PUT', '/settings/modules/analytics', { enabled: false });
     expect((await auditOf('module.disabled')).map((e) => e.entityId)).toContain('module:analytics');
     expect(await status(s.api, 'GET', '/analytics/api/v1/meta')).toEqual({ status: 404, code: 'MODULE_OFF' });
+    // no page view is taken while it is off
+    const viewsBefore = await rows('zw_events');
+    expect(await status(s.api, 'POST', '/analytics/collect', { route: '/runs' })).toEqual({ status: 404, code: 'MODULE_OFF' });
+    expect(await rows('zw_events')).toBe(viewsBefore);
     expect(await view()).toMatchObject({ enabled: false, profile: 'internal-betrvg' });
     // what was recorded before: raw events and the salt of a closed day, an aggregate past its retention
     const d = await db();

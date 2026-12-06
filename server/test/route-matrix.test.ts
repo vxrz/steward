@@ -1512,6 +1512,8 @@ const EXPECT: Record<string, Access> = {
   'GET /api/analytics/api/v1/access-log': ADMIN_AUDITOR,
   'GET /api/analytics/dashboard.js': ADMIN,
   'DELETE /api/settings/analytics/data': ADMIN,
+  // the web app's page view (#340): everyone signed in, status viewers and plant viewers too
+  'POST /api/analytics/collect': EVERYONE,
   // what the signed-in person may see (the sidebar, honest empty states): two booleans per area, their own
   'GET /api/me/visibility': ALL,
   // the map of sites (#234): its source is the administrators' (a session); tiles for everyone who sees the registry
@@ -1739,6 +1741,7 @@ const SESSION_ONLY = [
   'GET /api/analytics/api/v1/stats',
   'GET /api/analytics/api/v1/access-log',
   'GET /api/analytics/dashboard.js',
+  'POST /api/analytics/collect',
   'DELETE /api/settings/analytics/data',
   // the contacts directory (0.25.1, ADR 0038): personal data of people outside Steward, read and changed in the app
   'GET /api/contacts',
