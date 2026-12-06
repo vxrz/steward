@@ -35,14 +35,14 @@ Steward has no usage analytics. [ARCHITECTURE.md](../ARCHITECTURE.md) says nothi
 
 ### A module, off by default, offered only when Zählwerk is installed
 
-- **Registry entry.** Usage analytics is the module `analytics` in the registry ([ADR 0016](0016-module-registry.md)): `shared/src/modules.ts`, `defaultOn: false` like the data products ([ADR 0036](0036-data-products-module.md)). Its route prefix is `/api/analytics`, its page `/system/analytics`, and its job is `analytics.jobs`.
+- **Registry entry.** Usage analytics is the module `analytics` in the registry ([ADR 0016](0016-module-registry.md)): `shared/src/modules.ts`, `defaultOn: false` like the data products ([ADR 0036](0036-data-products-module.md)). Its route prefix is `/api/analytics`, its page `/system/analytics`, and its job is `analytics`. It is not restrictable to selected users (`access: { restrictable: false }`, [ADR 0034](0034-module-access.md)): only administrators and auditors reach it anyway.
 - **Switched off**, it behaves like any module switched off:
   - its routes answer `404 MODULE_OFF`;
   - its job does nothing;
   - no event is recorded;
   - the web app leaves it out (`capabilities.modules`).
 - **Switching** goes through `PUT /api/settings/modules/:id`: an administrator, a step-up (`changeModules`), control point `modules.switch`, audited as `module.enabled` / `module.disabled`. Auditors, and through them a works council, see who turned it on and when.
-- **The switch dialog** names the profile (see below) and what it stores, says that analytics of employees' use may need the works council's co-determination, and links the generated works-agreement annex.
+- **The switch dialog** shows the profile's row of the table below, so the administrator sees what is stored: for `product`, raw events with a day-salted visitor identifier for 30 days. It says that analytics of employees' use may need the works council's co-determination, and links the generated works-agreement annex.
 - **Operator setting.** `SM_ANALYTICS` (`auto` | `off`, default `auto`) is defined in `server/src/config-schema.ts` with an enum parser in the "Logging, tracing and error reporting" group, next to the other off-by-default telemetry. `docs/CONFIGURATION.md` is regenerated with `npm run config:docs`. With `off`, the module is not offered at all.
 
 ### Zählwerk as an optional dependency
@@ -64,13 +64,23 @@ Steward has no usage analytics. [ARCHITECTURE.md](../ARCHITECTURE.md) says nothi
 ### The profile, chosen when the module is first switched on
 
 - **Choice.** The administrator who first switches the module on chooses the profile:
-  - `internal-betrvg`, the default and recommended for employees in Germany;
-  - or `product`.
+  - `internal-betrvg`, the default and the one Steward recommends for employees in Germany;
+  - or `product`. It keeps raw events and hourly figures, needs a documented purpose and legal basis, and Steward does not claim it suits employees in Germany.
 
-  `public-site` is not offered, because Steward is not a public website. The choice is part of the step-up and is audited (`analytics.profile_chosen`).
+  `public-site` is not offered, because Steward is not a public website.
 
+- **How it is sent.** #338 extends the module switch `PUT /api/settings/modules/:id` with an optional body field `profile`.
+  - It is accepted only for `analytics`, only when switching it on, and only while no profile is stored. In that case it is required unless the operator pins one.
+  - The existing step-up (`changeModules`) covers it.
+  - The choice is stored in the internal setting `analytics.settings` and audited as `analytics.profile_chosen`, with `entityType: 'module'` and `entityId: 'analytics'`.
 - **Operator pin.** `SM_ANALYTICS_PROFILE` (`internal-betrvg` | `product`, default unset) fixes the profile, and the UI then offers no choice. An operator whose works agreement requires `internal-betrvg` sets it.
-- **Changing it** is only possible through **Delete analytics data**, below. That empties Zählwerk's tables, so data collected under one profile is never read or kept under another. A later Zählwerk release that defines how a profile change treats stored data can lift this.
+  - **Pin, nothing stored yet:** the first switch-on stores the pinned profile.
+  - **Pin differs from the stored profile:** Steward does not start the module. It is not offered, Settings → Modules gives the reason, and nothing is recorded until an administrator deletes the analytics data.
+
+    This also covers an operator pinning `internal-betrvg` after an administrator chose `product`. Collection never silently continues under a profile the operator has ruled out.
+
+  - **Pin removed later:** the stored profile stays.
+- **Changing it** is only possible through **Delete analytics data**, below. That empties Zählwerk's tables and clears the stored profile, so data collected under one profile is never read or kept under another. A later Zählwerk release that defines how a profile change treats stored data can lift this.
 - **Settings.** Steward passes the profile and nothing that weakens it; Zählwerk refuses weakening configuration at start-up.
 
   | Profile           | k   | Raw events kept | Hourly rollups kept | Daily rollups kept |
@@ -111,7 +121,7 @@ Nothing team-scoped and nothing personal is recorded: no process, platform, team
   - they hold no filter values and no answer.
 - **MCP.** Nothing is exposed over MCP; a read-only tool would be a new decision.
 - **Page.** The page _System → Usage analytics_ (`/system/analytics`, administrators) embeds Zählwerk's dashboard web component.
-  - The component is served as a static file from `/api/analytics/`. The CSP's `script-src 'self'` and `style-src 'self' 'unsafe-inline'` allow it, and no inline script is added.
+  - The component is served as a static file from `/api/analytics/`, on a route with `config.access` like the others. The script request carries the session cookie, as every same-origin request does. The CSP's `script-src 'self'` and `style-src 'self' 'unsafe-inline'` allow it, and no inline script is added.
   - It is themed with Mantine's colours through `--zw-*`, in English and German.
 
 ### Storage, jobs and data lifecycle
@@ -122,11 +132,15 @@ Nothing team-scoped and nothing personal is recorded: no process, platform, team
   - Its tables carry the prefix `zw_`.
 - **Steward's migrations** are unaffected: Zählwerk's tables are not part of Steward's migration list, and Zählwerk migrates them itself.
 - **Migration packages.** `server/src/migration/tables.ts` gets a prefix class (`zw_`, not moved: the aggregates belong to the instance), and `migration-tables.test.ts` is adapted. Migration packages therefore carry no analytics data. Backups and restores are database snapshots and include the tables like any others; a restore brings back the aggregates of that time.
-- **Jobs.** Rollup, day close and retention run as one Steward job (`jobs: 'manual'` in Zählwerk, `runJobs()` called from the job's `run(signal)`). It appears in System status.
+- **Jobs.** Rollup, day close and retention run as one Steward job, `analytics` (`jobs: 'manual'` in Zählwerk, `runJobs()` called from the job's `run(signal)`). It appears in System status.
   - The feature manifest registers it at boot even when the package is missing; it then returns at once.
   - With the module off, it does nothing, so stored aggregates neither grow nor expire.
   - [ADR 0002](0002-single-active-instance-with-lease-lock.md) keeps one active instance, so the job needs no lease of its own.
-- **Delete analytics data.** An administrator action with a step-up, audited as `analytics.data_deleted`, that empties all `zw_` tables. It is the way to remove the data for good, and to change the profile.
+- **Delete analytics data.** `DELETE /api/settings/analytics/data`.
+  - **Access:** `ACCESS.adminSession` with a step-up, under a new control point `analytics.delete`. It is audited with `audit({ action: 'analytics.data_deleted', entityType: 'module', entityId: 'analytics' })`.
+  - **Effect:** in one `db().tx`, it empties every `zw_` table and clears the stored profile, so the next switch-on asks for one again.
+  - **When it works:** it sits under settings, not under the module's prefix, so it also works while the module is off or not offered. Where the tables do not exist, it only clears the profile.
+  - **Use:** it is the way to remove the data for good, and to change the profile.
 
 ## Consequences
 
