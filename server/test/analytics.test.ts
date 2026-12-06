@@ -276,3 +276,23 @@ describe.runIf(ZAEHLWERK)('Delete analytics data', () => {
     expect(await deleteData()).toMatchObject({ tables: 6, rows: 0, profile: null });
   });
 });
+
+describe.runIf(ZAEHLWERK)('two first switch-ons at once', () => {
+  it('only one stores its profile; the other is refused', async () => {
+    await s.api('PUT', '/settings/modules/analytics', { enabled: false });
+    await (await import('../src/analytics/instance.js')).closeAnalytics();
+    (await import('../src/settings.js')).writeSetting('analytics.settings', null);
+    const before = (await auditOf('analytics.profile_chosen')).length;
+    const { switchAnalytics } = await import('../src/analytics/switch.js');
+    const { runAs } = await import('../src/auth/context.js');
+    const { findUserByName, toAuthUser } = await import('../src/auth/users.js');
+    const admin = toAuthUser(findUserByName('admin')!);
+    // started together: both before either has stored anything
+    const results = await Promise.allSettled((['internal-betrvg', 'product'] as const).map((profile) => runAs(admin, () => switchAnalytics(true, profile))));
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+    expect(((results[1] as PromiseRejectedResult).reason as { code?: string }).code).toBe('ANALYTICS_PROFILE_NOT_ACCEPTED');
+    expect((await auditOf('analytics.profile_chosen')).length).toBe(before + 1);
+    expect(await view()).toMatchObject({ enabled: true, profile: 'internal-betrvg' });
+    expect((await s.api('GET', '/analytics/api/v1/meta')).profile).toBe('internal-betrvg');
+  });
+});
