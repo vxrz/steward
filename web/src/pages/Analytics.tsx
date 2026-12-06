@@ -68,14 +68,14 @@ export function AnalyticsPage() {
     if (state !== 'ready' || !el) return;
     const board: Dashboard = (el.firstElementChild as Dashboard | null) ?? document.createElement(ELEMENT);
     board.setAttribute('api', API);
-    // the app's own language and colour scheme; the component falls back to its own heading "Analytics" when given none (Zählwerk 0.1.0 cannot hide it)
+    // the app's own language and colour scheme; Zählwerk 0.1.0 always draws a heading of its own (an empty one falls back to the English "Analytics"), so it gets a short one in the app's language below the page title
     board.setAttribute('locale', lang);
     board.setAttribute('theme', scheme);
-    board.setAttribute('heading', '');
+    board.setAttribute('heading', t('analytics.figures'));
     board.fetch = (input: string, init?: RequestInit) =>
       fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...authHeaders() } });
     if (!board.parentElement) el.append(board);
-  }, [state, lang, scheme]);
+  }, [state, lang, scheme, t]);
 
   return (
     <>
