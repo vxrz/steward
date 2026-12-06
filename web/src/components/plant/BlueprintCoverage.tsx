@@ -331,6 +331,7 @@ function SignalDetail({
           {s.points.map((p) => (
             <Badge
               key={p.id}
+              data-testid={`point-chip-${p.id}`}
               size="lg"
               variant="default"
               tt="none"
