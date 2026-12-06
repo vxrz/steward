@@ -25,7 +25,8 @@ const STEPS_KEY = 'analytics.setupSteps';
 /**
  * Records a set-up step once. The steps are facts about the instance, so "once" has to hold across restarts and
  * across a deleted-and-recreated platform: the step is written to a setting (`analytics.setupSteps`) when it is
- * recorded, and never again after that. Zählwerk does not de-duplicate events.
+ * recorded, and never again after that. Zählwerk does not de-duplicate events. The marker is written before the event
+ * is sent: this is deliberately "once", not "at least once" – a failed send loses the step rather than risking a duplicate.
  *
  * `firstOf` names the table of what the step is about (platforms, processes, SSO providers): the step counts only when
  * that action made its first row, so a platform added long after the switch-on is not "the first platform". The check

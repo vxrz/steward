@@ -425,10 +425,11 @@ function pumpQueue(): void {
 }
 
 async function startQueued(runId: string): Promise<void> {
-  const r = db().get<store.RunRow & { sealed_inputs?: string | null }>('SELECT * FROM runs WHERE id = ?', runId);
-  if (!r || r.status !== 'queued' || active.has(runId)) return;
+  // first, so no early return leaves the entry behind
   const via = queuedVia.get(runId);
   queuedVia.delete(runId);
+  const r = db().get<store.RunRow & { sealed_inputs?: string | null }>('SELECT * FROM runs WHERE id = ?', runId);
+  if (!r || r.status !== 'queued' || active.has(runId)) return;
   try {
     const proc = getProcess(r.process_id, r.process_version);
     const stored = storedBindings(r.bindings);
