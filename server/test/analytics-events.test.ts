@@ -289,4 +289,21 @@ describe.runIf(ZAEHLWERK)('module on', () => {
     await settled();
     expect(await events()).toEqual(before);
   });
+
+  it('Delete analytics data forgets the set-up steps sent, so they are recorded again', async () => {
+    const { readSetting } = await import('../src/settings.js');
+    expect(readSetting<string[]>('analytics.setupSteps', [])).toHaveLength(4);
+    const { deleteAnalyticsData } = await import('../src/analytics/delete.js');
+    const { runAs } = await import('../src/auth/context.js');
+    const { findUserByName, toAuthUser } = await import('../src/auth/users.js');
+    await runAs(toAuthUser(findUserByName('admin')!), () => deleteAnalyticsData());
+    expect(readSetting<string[]>('analytics.setupSteps', [])).toEqual([]);
+    expect(await named('setup.sso_configured')).toEqual([]);
+
+    await s.api('PUT', '/settings/modules/analytics', { enabled: true, profile: 'internal-betrvg' });
+    const { trackSetupStep } = await import('../src/analytics/track.js');
+    trackSetupStep('setup.sso_configured');
+    await vi.waitFor(async () => expect(await named('setup.sso_configured')).toHaveLength(1));
+    expect(readSetting<string[]>('analytics.setupSteps', [])).toEqual(['setup.sso_configured']);
+  });
 });

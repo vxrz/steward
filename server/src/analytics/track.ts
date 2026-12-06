@@ -44,3 +44,8 @@ export function trackSetupStep(name: Exclude<AnalyticsEvent, 'process.run_starte
     logger.warn({ err, event: name }, 'usage analytics: a set-up step could not be recorded');
   }
 }
+
+/** Forgets which set-up steps were recorded: _Delete analytics data_ empties the events, so the steps count again. */
+export function forgetSetupSteps(): void {
+  writeSetting(STEPS_KEY, null);
+}
