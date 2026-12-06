@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Usage analytics** (preview, [ADR 0043](docs/adr/0043-optional-usage-analytics.md), [docs/MODULES.md](docs/MODULES.md#usage-analytics)): the module `analytics`, off by default, stores aggregated usage figures in Steward's own database with [Zählwerk](https://github.com/vxrz/zaehlwerk), a new optional package (`zaehlwerk` 0.1.0; `npm ci --omit=optional` leaves it out, and the module is then not offered). The administrator who first switches it on chooses the privacy profile – `internal-betrvg` (recommended for employees in Germany) or `product` – and the switch dialog shows what each one stores and that the works council may have to agree. `SM_ANALYTICS=off` keeps it from being offered, `SM_ANALYTICS_PROFILE` pins the profile. Administrators read the figures, auditors and administrators the access log; every query is audited (`analytics.query`) without filter values or answers. Switched off, it records and answers nothing. The clean-up job and _Delete analytics data_, recording run starts, set-up steps and page views, and the analytics page follow.
+
 ## [0.32.1] - 2026-12-03
 
 Steward 0.32.1 fixes AWS roles: with _Assume role_ set, the connection test and every read failed with "AssumeRole … failed with HTTP 200", although AWS had granted the role. Backups and exports to an S3 bucket with default Object Lock retention work: S3 refused their uploads without a checksum. The restore test downloads a large backup in parts: a 14 GB backup ran into the request timeout. It updates `ws`, `minimatch` and `glob` for new advisories and adds the upgrade fixture of 0.32.0. No database migrations.

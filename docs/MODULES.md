@@ -101,8 +101,41 @@ API: `PUT /api/settings/modules/:id/access` takes `{ "subject": "team:plant engi
 | Plant registry                | `plant`           | Sites, assets, profiles, KPIs, OT network ([PLANT.md](PLANT.md))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | preview  | no            |
 | Map of sites                  | `plantMap`        | The map ([ADR 0015](adr/0015-map-of-sites.md)); needs the plant registry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | preview  | no            |
 | Data products                 | `dataProducts`    | Domains, data objects, data products, the element catalogue, discovery sources and their job `data-products`, consumers, access requests and reviews, promotion, endorsement and the records of processing with the job `data-products-governance` (0.24.0), the pictures (pipeline, product map, lineage), costs per product and the scorecard, import and export, its `/api/v1` reads and MCP tools, its notifications (`dataproduct.deprecated`, `dataproduct.elements_missing`, `dataproduct.discovery_failed`, `dataproduct.access_requested`, `dataproduct.access_decided`, `dataproduct.endorsement_review`, `dataproduct.access_review_due`), the link kinds _Data product_ and _Data object_, the Data area of the sidebar; the monitor check _Data element_ answers _unknown_ ([DATA-PRODUCTS.md](DATA-PRODUCTS.md)). Restrictable; its products can be shared | preview  | no            |
+| Usage analytics               | `analytics`       | Answers of the usage figures, the dashboard component and the access log (`/api/analytics`); nothing is recorded. Off by default; offered only with the optional package `zaehlwerk` ([below](#usage-analytics)). Not restrictable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | preview  | no            |
 
 The core is not a module: processes, runs, schedules, triggers, platforms, monitors, dashboards, reports, notifications, the catalogue (services, applications, systems), documents, credentials, ticket references, duties, the audit log, users and teams. Monitor checks that already exist keep running when their module is switched off.
+
+## Usage analytics
+
+Usage analytics answers four questions: which areas are used, how runs start (by hand, on a schedule, by webhook, by a monitor or over MCP), how far set-up gets, and what is never used. It is the module `analytics`, built on [Zählwerk](https://github.com/vxrz/zaehlwerk), an embedded analytics library that stores aggregated figures in Steward's own database. The decision: [ADR 0043](adr/0043-optional-usage-analytics.md). Nothing is sent anywhere.
+
+**Off by default, and offered only when**
+
+- the optional package `zaehlwerk` is installed – `npm ci` and the container image install it, `npm ci --omit=optional` leaves it out;
+- `SM_ANALYTICS` is not `off` ([CONFIGURATION.md](CONFIGURATION.md));
+- the profile the operator pinned (`SM_ANALYTICS_PROFILE`) matches the stored one.
+
+Otherwise _Settings → Modules_ says why it is not offered, and it cannot be switched on.
+
+**Works council.** Analysing how employees use a tool may be subject to the works council's co-determination (in Germany § 87 (1) no. 6 BetrVG), and data-protection law applies. Steward cannot check that an agreement exists: switching on is the operator's decision. Every switch, the profile choice, every query and every deletion is in the audit log.
+
+**The profile** is chosen by the administrator who first switches the module on – the switch dialog shows what each one stores. It is stored (`analytics.settings`) and audited as `analytics.profile_chosen`.
+
+| Profile           | k   | Raw events kept | Hourly figures kept | Daily figures kept | For                                                                                        |
+| ----------------- | --- | --------------- | ------------------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| `internal-betrvg` | 5   | until day close | none                | 25 months          | tools used by employees in Germany – recommended                                           |
+| `product`         | 5   | 30 days         | 13 months           | 25 months          | a documented purpose and legal basis; Steward does not claim it suits employees in Germany |
+
+- **Operator pin:** `SM_ANALYTICS_PROFILE` fixes the profile, and the dialog offers no choice. With nothing stored, the first switch-on stores the pin. A pin that differs from the stored profile keeps the module from being offered – nothing is recorded or answered until the data is deleted. Removing the pin keeps the stored profile.
+- **Changing the profile** means deleting the analytics data first, so data collected under one profile is never read or kept under another.
+
+**Who sees it.** Administrators read the figures and the dashboard component; the access log (who asked what) is for auditors and administrators. Instance roles only – team roles, team auditors included, get nothing; API tokens neither. Every query is written to the audit log as `analytics.query` with its metrics, dimensions, period and the names of its filters – never a filter value, never an answer.
+
+**Switching off** stops recording and answering; the stored profile stays.
+
+**Storage.** Zählwerk's tables (`zw_events`, `zw_salt`, `zw_rollup_hour`, `zw_rollup_day`, `zw_access_log`, `zw_meta`) are in Steward's database, on SQLite and PostgreSQL, created by Zählwerk's own migrations at the first switch-on. Backups include them; migration packages do not carry them ([MIGRATION.md](MIGRATION.md)).
+
+API: `PUT /api/settings/modules/analytics` with `{ "enabled": true, "profile": "internal-betrvg" }` at the first switch-on (`profile` is refused later, and for every other module); `GET /api/analytics/api/v1/meta`, `/stats` and `/access-log` (Zählwerk's query API); `GET /api/analytics/dashboard.js` (the dashboard component).
 
 ## Maturity
 
