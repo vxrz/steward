@@ -277,7 +277,14 @@
       "packageMissing": "Not offered: the optional package zaehlwerk is not installed.",
       "profilePinned": "Not offered: the operator pinned the profile {{pinned}}, but the data was collected under {{profile}}. Delete the analytics data to start again under {{pinned}}."
     },
+    "cleanupBlocked": "Analytics data is stored, but the package zaehlwerk is missing: day close and retention cannot run. Install the package again or delete the analytics data.",
     "storedProfile": "Profile: {{profile}}",
+    "delete": {
+      "button": "Delete analytics data",
+      "title": "Delete the usage analytics data?",
+      "text": "All usage figures and the access log are deleted for good, and the stored profile is cleared. The module is switched off; switching it on again asks for a profile.",
+      "done": "The usage analytics data is deleted"
+    },
     "switch": {
       "title": "Switch on usage analytics",
       "intro": "{{brand}} records aggregated usage in its own database: page views by route, how runs start and how far set-up gets. No process, platform, team or user names are recorded.",

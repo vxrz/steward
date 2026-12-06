@@ -277,7 +277,14 @@
       "packageMissing": "Nicht angeboten: Das optionale Paket zaehlwerk ist nicht installiert.",
       "profilePinned": "Nicht angeboten: Der Betrieb hat das Profil {{pinned}} festgelegt, die Daten wurden aber unter {{profile}} erhoben. Löschen Sie die Analysedaten, um unter {{pinned}} neu zu beginnen."
     },
+    "cleanupBlocked": "Es sind Analysedaten gespeichert, aber das Paket zaehlwerk fehlt: Tagesabschluss und Aufbewahrungsfristen können nicht laufen. Installieren Sie das Paket wieder oder löschen Sie die Analysedaten.",
     "storedProfile": "Profil: {{profile}}",
+    "delete": {
+      "button": "Analysedaten löschen",
+      "title": "Die Daten der Nutzungsanalyse löschen?",
+      "text": "Alle Nutzungszahlen und das Zugriffsprotokoll werden endgültig gelöscht, und das gespeicherte Profil wird entfernt. Das Modul wird ausgeschaltet; beim erneuten Einschalten wird nach einem Profil gefragt.",
+      "done": "Die Daten der Nutzungsanalyse sind gelöscht"
+    },
     "switch": {
       "title": "Nutzungsanalyse einschalten",
       "intro": "{{brand}} erfasst die Nutzung zusammengefasst in der eigenen Datenbank: Seitenaufrufe nach Route, wie Läufe starten und wie weit die Einrichtung ist. Es werden keine Namen von Prozessen, Plattformen, Teams oder Personen erfasst.",

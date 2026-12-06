@@ -82,7 +82,7 @@ export function ModulesCard() {
                       {m.id === 'plantMap' ? t('mapSettings') : own ? t('ownSettings') : t('requires', { name: name(requires!.id) })}
                     </Text>
                   )}
-                  {m.id === 'analytics' && <AnalyticsModuleNotes m={m} />}
+                  {m.id === 'analytics' && <AnalyticsModuleNotes m={m} onDeleted={() => void qc.invalidateQueries({ queryKey: modulesKey })} />}
                   {m.restrictable && (
                     <Group gap={6} mt={4} wrap="wrap" data-testid={`module-${m.id}-access-mode`} data-mode={m.accessMode}>
                       <Text size="xs" c="dimmed">
