@@ -33,6 +33,10 @@ export function storeProfile(profile: AnalyticsProfile, by: string): void {
   writeSetting(KEY, { profile, chosenAt: nowIso(), chosenBy: by } satisfies Stored);
 }
 
+export function clearProfile(): void {
+  writeSetting(KEY, null);
+}
+
 /** The profile the operator pinned (SM_ANALYTICS_PROFILE), if any. */
 export const pinnedProfile = (): AnalyticsProfile | null => env.SM_ANALYTICS_PROFILE ?? null;
 
@@ -81,6 +85,9 @@ export function notOffered(): ModuleNotOffered | undefined {
   if (pin && stored && pin !== stored) return 'profilePinned';
   return undefined;
 }
+
+/** Data is stored, but without the package nothing can run day close and retention (Settings → Modules, start-up log). */
+export const cleanupBlocked = (): boolean => storedProfile() !== null && !packagePresent();
 
 // ---------- what is stored ----------
 

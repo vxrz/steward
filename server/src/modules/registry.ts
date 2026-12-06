@@ -17,7 +17,7 @@ import { readSetting, writeSetting } from '../settings.js';
 import { me } from '../auth/access.js';
 import { HttpError, nowIso } from '../util.js';
 import { plantEnabled, plantSettings, updatePlantSettings } from '../plant/settings.js';
-import { notOffered, pinnedProfile, storedProfile } from '../analytics/state.js';
+import { cleanupBlocked, notOffered, pinnedProfile, storedProfile } from '../analytics/state.js';
 
 /**
  * The module registry (0.11.0, ADR 0016): which optional areas are on. The list of modules – their routes, pages,
@@ -134,10 +134,10 @@ export function modulesView(): ModulesView {
   return { modules, updatedAt: s.updatedAt, updatedBy: s.updatedBy };
 }
 
-/** Usage analytics (ADR 0043): why it is not offered, and its stored and pinned profile. */
+/** Usage analytics (ADR 0043): why it is not offered, its stored and pinned profile, and whether clean-up is blocked. */
 function analyticsView(): Partial<ModuleState> {
   const reason = notOffered();
-  return { ...(reason ? { notOffered: reason } : {}), profile: storedProfile(), pinnedProfile: pinnedProfile() };
+  return { ...(reason ? { notOffered: reason } : {}), profile: storedProfile(), pinnedProfile: pinnedProfile(), cleanupBlocked: cleanupBlocked() };
 }
 
 /** Whether switching `id` to `enabled` changes anything (the step-up of PUT /api/settings/modules/:id asks only then). */

@@ -1511,6 +1511,7 @@ const EXPECT: Record<string, Access> = {
   'GET /api/analytics/api/v1/stats': ADMIN,
   'GET /api/analytics/api/v1/access-log': ADMIN_AUDITOR,
   'GET /api/analytics/dashboard.js': ADMIN,
+  'DELETE /api/settings/analytics/data': ADMIN,
   // what the signed-in person may see (the sidebar, honest empty states): two booleans per area, their own
   'GET /api/me/visibility': ALL,
   // the map of sites (#234): its source is the administrators' (a session); tiles for everyone who sees the registry
@@ -1738,6 +1739,7 @@ const SESSION_ONLY = [
   'GET /api/analytics/api/v1/stats',
   'GET /api/analytics/api/v1/access-log',
   'GET /api/analytics/dashboard.js',
+  'DELETE /api/settings/analytics/data',
   // the contacts directory (0.25.1, ADR 0038): personal data of people outside Steward, read and changed in the app
   'GET /api/contacts',
   'GET /api/contacts/duplicates',
@@ -2231,6 +2233,7 @@ const STEP_UP: Record<string, 'always' | { sensitive: unknown; harmless: unknown
   },
   'PUT /api/backups/passphrase': 'always',
   // usage analytics (ADR 0043): deleting its data, for good
+  'DELETE /api/settings/analytics/data': 'always',
   // where the map of sites fetches its tiles from (#234; the fixtures use OpenStreetMap, the demo's mock of it)
   'PUT /api/settings/plant/map': { sensitive: { source: 'openfreemap' }, harmless: { source: 'osm' } },
   // switching a module (0.11.0, ADR 0016); repeating its state is harmless – the plant registry's own switch, too

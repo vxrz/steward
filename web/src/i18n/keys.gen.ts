@@ -1301,6 +1301,8 @@ export interface Resources {
     'points.personalData.export.description': string;
     'points.modules.switch.label': string;
     'points.modules.switch.description': string;
+    'points.analytics.delete.label': string;
+    'points.analytics.delete.description': string;
     'points.platform.privilegedIdentity.label': string;
     'points.platform.privilegedIdentity.description': string;
     'points.platform.destination.label': string;
@@ -1552,6 +1554,7 @@ export interface Resources {
     'stepUp.actions.approveSoa': string;
     'stepUp.actions.changeSoaApproval': string;
     'stepUp.actions.eraseContact': string;
+    'stepUp.actions.deleteAnalyticsData': string;
   };
   common: {
     add: string;
@@ -10510,7 +10513,12 @@ export interface Resources {
     'analytics.notOffered.disabled': string;
     'analytics.notOffered.packageMissing': string;
     'analytics.notOffered.profilePinned': string;
+    'analytics.cleanupBlocked': string;
     'analytics.storedProfile': string;
+    'analytics.delete.button': string;
+    'analytics.delete.title': string;
+    'analytics.delete.text': string;
+    'analytics.delete.done': string;
     'analytics.switch.title': string;
     'analytics.switch.intro': string;
     'analytics.switch.choose': string;

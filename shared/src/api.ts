@@ -653,6 +653,8 @@ export const STEP_UP_ACTIONS = [
   'changeSyncSources',
   // 0.25.1 (ADR 0038): erasing a contact of the contacts directory (GDPR Art. 17, for good)
   'eraseContact',
+  // ADR 0043: deleting the usage analytics data (for good; it also clears the stored profile)
+  'deleteAnalyticsData',
 ] as const;
 export type StepUpAction = (typeof STEP_UP_ACTIONS)[number];
 

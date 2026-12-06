@@ -473,7 +473,7 @@ export const MODULES: readonly ModuleDef[] = [
     nav: [],
     pages: ['/system/analytics'],
     routes: ['/api/analytics'],
-    jobs: [],
+    jobs: ['analytics'],
     // only administrators and auditors reach it anyway
     access: { restrictable: false },
   },
@@ -744,6 +744,8 @@ export interface ModuleState {
   profile?: AnalyticsProfile | null;
   /** Usage analytics: the profile the operator pinned (SM_ANALYTICS_PROFILE), if any */
   pinnedProfile?: AnalyticsProfile | null;
+  /** Usage analytics: data is stored but the package is missing, so day close and retention cannot run */
+  cleanupBlocked?: boolean;
 }
 
 export const MODULE_NOT_OFFERED = ['disabled', 'packageMissing', 'profilePinned'] as const;

@@ -1,19 +1,35 @@
 import { useState } from 'react';
 import { Alert, Anchor, Button, Group, Modal, Radio, Stack, Table, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { IconAlertTriangle } from '@tabler/icons-react';
+import { IconAlertTriangle, IconTrash } from '@tabler/icons-react';
 import type { AnalyticsProfile, ModuleState } from '@sm/shared';
 // Direct import: the @sm/shared barrel would pull zod and dagre into the first download.
 import { BRAND } from '../../../../shared/src/brand';
+import { del, notifyError, notifyOk } from '../../api';
+import { confirmDialog } from '../confirm';
 
 const PROFILES: readonly AnalyticsProfile[] = ['internal-betrvg', 'product'];
 
 /**
- * Usage analytics in Settings → Modules (ADR 0043): why it is not offered and the stored profile. Its switch-on opens
- * AnalyticsSwitchModal, which shows what the profile stores.
+ * Usage analytics in Settings → Modules (ADR 0043): why it is not offered, whether clean-up is blocked, the stored
+ * profile and _Delete analytics data_. Its switch-on opens AnalyticsSwitchModal, which shows what the profile stores.
  */
-export function AnalyticsModuleNotes({ m }: { m: ModuleState }) {
+export function AnalyticsModuleNotes({ m, onDeleted }: { m: ModuleState; onDeleted: () => void }) {
   const { t } = useTranslation('modules');
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    if (!(await confirmDialog({ action: 'delete', title: t('analytics.delete.title'), message: t('analytics.delete.text') }))) return;
+    setBusy(true);
+    try {
+      await del('/settings/analytics/data');
+      notifyOk(t('analytics.delete.done'));
+      onDeleted();
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Stack gap={4} mt={4}>
       {m.notOffered && (
@@ -21,10 +37,28 @@ export function AnalyticsModuleNotes({ m }: { m: ModuleState }) {
           {t(`analytics.notOffered.${m.notOffered}`, { pinned: m.pinnedProfile ?? '', profile: m.profile ?? '' })}
         </Text>
       )}
+      {m.cleanupBlocked && (
+        <Alert color="orange" variant="light" p="xs" icon={<IconAlertTriangle size={16} aria-hidden />} data-testid="module-analytics-cleanup-blocked">
+          <Text size="xs">{t('analytics.cleanupBlocked')}</Text>
+        </Alert>
+      )}
       {m.profile && (
-        <Text size="xs" c="dimmed" data-testid="module-analytics-profile">
-          {t('analytics.storedProfile', { profile: m.profile })}
-        </Text>
+        <Group gap={6} wrap="wrap">
+          <Text size="xs" c="dimmed" data-testid="module-analytics-profile">
+            {t('analytics.storedProfile', { profile: m.profile })}
+          </Text>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            color="red"
+            leftSection={<IconTrash size={12} aria-hidden />}
+            loading={busy}
+            onClick={() => void remove()}
+            data-testid="module-analytics-delete"
+          >
+            {t('analytics.delete.button')}
+          </Button>
+        </Group>
       )}
     </Stack>
   );
