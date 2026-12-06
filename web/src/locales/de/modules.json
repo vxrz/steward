@@ -67,6 +67,10 @@
     "dataProducts": {
       "name": "Datenprodukte",
       "description": "Datenprodukte, Datenobjekte und der Katalog der Elemente Ihrer Datenplattformen, mit Ports, Verträgen und Konsumenten."
+    },
+    "analytics": {
+      "name": "Nutzungsanalyse",
+      "description": "Welche Bereiche genutzt werden, wie Läufe starten und wie weit die Einrichtung ist – zusammengefasste Zahlen in der eigenen Datenbank von {{brand}}, mit einem Datenschutzprofil, das beim ersten Einschalten gewählt wird. Benötigt das optionale Paket zaehlwerk."
     }
   },
   "maturity": {
@@ -266,5 +270,48 @@
     "contributor": "Sieht sie und schlägt Änderungen vor",
     "manager": "Ändert und verwaltet sie"
   },
-  "moduleRole": "{{module}}: {{role}}"
+  "moduleRole": "{{module}}: {{role}}",
+  "analytics": {
+    "notOffered": {
+      "disabled": "Nicht angeboten: Der Betrieb hat die Nutzungsanalyse ausgeschaltet (SM_ANALYTICS=off).",
+      "packageMissing": "Nicht angeboten: Das optionale Paket zaehlwerk ist nicht installiert.",
+      "profilePinned": "Nicht angeboten: Der Betrieb hat das Profil {{pinned}} festgelegt, die Daten wurden aber unter {{profile}} erhoben. Löschen Sie die Analysedaten, um unter {{pinned}} neu zu beginnen."
+    },
+    "storedProfile": "Profil: {{profile}}",
+    "switch": {
+      "title": "Nutzungsanalyse einschalten",
+      "intro": "{{brand}} erfasst die Nutzung zusammengefasst in der eigenen Datenbank: Seitenaufrufe nach Route, wie Läufe starten und wie weit die Einrichtung ist. Es werden keine Namen von Prozessen, Plattformen, Teams oder Personen erfasst.",
+      "choose": "Datenschutzprofil",
+      "stored": "Die Daten werden unter dem Profil {{profile}} erhoben, das beim ersten Einschalten gewählt wurde. Um es zu ändern, löschen Sie die Analysedaten.",
+      "pinned": "Der Betrieb hat das Profil {{profile}} festgelegt (SM_ANALYTICS_PROFILE).",
+      "worksCouncil": "Die Auswertung, wie Beschäftigte ein Werkzeug nutzen, kann der Mitbestimmung des Betriebsrats unterliegen (in Deutschland § 87 Abs. 1 Nr. 6 BetrVG), und das Datenschutzrecht gilt. Schalten Sie sie erst ein, wenn das geklärt ist. Jedes Ein- und Ausschalten und jede Abfrage wird protokolliert.",
+      "docs": "Was gespeichert wird, und die Anlage zur Betriebsvereinbarung",
+      "cancel": "Abbrechen",
+      "confirm": "Einschalten"
+    },
+    "stores": {
+      "k": "Kleinste angezeigte Gruppe (k)",
+      "raw": "Rohereignisse aufbewahrt",
+      "hourly": "Stundenwerte aufbewahrt",
+      "daily": "Tageswerte aufbewahrt"
+    },
+    "profiles": {
+      "internal-betrvg": {
+        "label": "internal-betrvg (empfohlen für Beschäftigte in Deutschland)",
+        "description": "Keine IP-Adressen, User-Agents, vollständigen URLs oder Benutzerkennungen; Besucher-Hashes mit einem Tagessalz, das beim Tagesabschluss gelöscht wird; nur Tageswerte werden aufbewahrt.",
+        "k": "5",
+        "raw": "bis zum Tagesabschluss",
+        "hourly": "keine",
+        "daily": "25 Monate"
+      },
+      "product": {
+        "label": "product (für Produktanalysen)",
+        "description": "Bewahrt Rohereignisse mit einer tagesgesalzenen Besucherkennung 30 Tage lang und Stundenwerte auf. Benötigt einen dokumentierten Zweck und eine Rechtsgrundlage; nicht für Beschäftigte in Deutschland gedacht.",
+        "k": "5",
+        "raw": "30 Tage",
+        "hourly": "13 Monate",
+        "daily": "25 Monate"
+      }
+    }
+  }
 }
