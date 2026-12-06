@@ -213,6 +213,10 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Install scripts – only the reviewed ones (package.json "allowScripts")
         run: node scripts/install-scripts.mjs --check --run
+      - name: Install Chromium for Playwright
+        # as in the test job: npm ci --omit=optional keeps Playwright (the end-to-end tests need it), so its browser checks run
+        timeout-minutes: 15
+        run: npx playwright install chromium
       - name: npm ci --omit=optional leaves Zählwerk out
         run: npm ci --dry-run --ignore-scripts --omit=optional | grep '^remove zaehlwerk '
       - name: Remove Zählwerk
