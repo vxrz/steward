@@ -8,108 +8,149 @@
 
 Administrators ask four questions Steward cannot answer today:
 
-- which areas (modules) are used;
-- how runs start (by hand, on a schedule, by webhook, by a monitor, over MCP);
-- how far set-up gets (vault unlocked, single sign-on, first platform, first process);
+- which areas are used;
+- how runs start: by hand, on a schedule, by webhook, by a monitor or over MCP;
+- how far set-up gets: vault unlocked, single sign-on, first platform, first process;
 - what is never used.
 
 Steward has no usage analytics. [ARCHITECTURE.md](../ARCHITECTURE.md) says nothing in it calls home, and error reports and traces are off by default ([PRIVACY.md](../PRIVACY.md)).
 
-[Zählwerk](https://github.com/vxrz/zaehlwerk) is an embedded analytics library that stores events in the host's own database. Its `internal-betrvg` profile is made for tools used by employees in Germany:
+[Zählwerk](https://github.com/vxrz/zaehlwerk) is an embedded analytics library that stores events in the host's own database.
 
-- no IP addresses, user agents, raw URLs or user ids are stored;
-- visitor hashes are salted per day and the salt is deleted at day close;
-- raw events last only until day close, and only daily rollups are kept;
-- numbers below a threshold k are hidden, and rows below k are left out;
-- every query can be logged.
+- **Profiles:** privacy is a profile, enforced in its query layer.
+- **`internal-betrvg`** is made for tools used by employees in Germany:
+  - no IP addresses, user agents, raw URLs or user ids are stored;
+  - visitor hashes are salted per day, and the salt is deleted at day close;
+  - raw events live only until day close, and only daily rollups are kept;
+  - numbers below k are hidden, and rows below k are left out;
+  - every query can be logged.
+- **`product`** keeps raw events for 30 days and hourly rollups.
+- **Acceptance:** Steward is the application Zählwerk is accepted against.
 
-Steward is the first application Zählwerk is accepted against.
+**Works council.** In Germany, a technical device suitable for monitoring employees' behaviour or performance is subject to the works council's co-determination (§ 87 (1) no. 6 BetrVG). Whether aggregated, anonymous usage figures fall under it depends on the case; data-protection law (GDPR) applies as well, and other countries have their own rules. This record is not legal advice. It follows that analytics must never be on by default, and that turning it on is the operator's decision, made with its works council where one exists.
 
-In Germany, a tool that can monitor employees' behaviour needs the works council's co-determination (§ 87 (1) no. 6 BetrVG), even when it only produces aggregates. Turning analytics on is therefore an organisational decision that needs a works agreement; it must never be on by default.
-
-Steward must keep working, building and passing its tests without Zählwerk.
+**Optional.** Steward must install, build, run and pass its tests without Zählwerk.
 
 ## Decision
 
-**A module, off by default, offered only when Zählwerk is installed.**
+### A module, off by default, offered only when Zählwerk is installed
 
-- Usage analytics is a module in the registry ([ADR 0016](0016-module-registry.md)): `analytics` in `shared/src/modules.ts`, `defaultOn: false` like the data products ([ADR 0036](0036-data-products-module.md)), with its routes (`/analytics`), page and jobs declared there.
-- Switched off, it behaves like any module switched off:
+- **Registry entry.** Usage analytics is the module `analytics` in the registry ([ADR 0016](0016-module-registry.md)): `shared/src/modules.ts`, `defaultOn: false` like the data products ([ADR 0036](0036-data-products-module.md)). Its route prefix is `/api/analytics`, its page `/system/analytics`, and its job is `analytics.jobs`.
+- **Switched off**, it behaves like any module switched off:
   - its routes answer `404 MODULE_OFF`;
-  - its jobs do not run and no event is recorded;
-  - the web app leaves it out.
-  - Zählwerk's tables are created only the first time the module is switched on; switching off keeps the stored aggregates until their retention ends.
-- **Switching it on is an administrator's decision with a step-up,** audited as `module.enabled` / `module.disabled`, like every module (control point `modules.switch`). Auditors, and through them the works council, see when it was turned on and by whom.
-  - The switch's dialog says that analytics of employees' use needs the works council's co-determination (§ 87 (1) no. 6 BetrVG), and links the generated works-agreement annex.
-- **The operator can forbid it:** `SM_ANALYTICS` (`auto` | `off`, default `auto`) in `server/src/config-schema.ts`. With `off`, the module is not offered at all.
+  - its job does nothing;
+  - no event is recorded;
+  - the web app leaves it out (`capabilities.modules`).
+- **Switching** goes through `PUT /api/settings/modules/:id`: an administrator, a step-up (`changeModules`), control point `modules.switch`, audited as `module.enabled` / `module.disabled`. Auditors, and through them a works council, see who turned it on and when.
+- **The switch dialog** names the profile (see below) and what it stores, says that analytics of employees' use may need the works council's co-determination, and links the generated works-agreement annex.
+- **Operator setting.** `SM_ANALYTICS` (`auto` | `off`, default `auto`) is defined in `server/src/config-schema.ts` with an enum parser in the "Logging, tracing and error reporting" group, next to the other off-by-default telemetry. `docs/CONFIGURATION.md` is regenerated with `npm run config:docs`. With `off`, the module is not offered at all.
 
-**An optional dependency, loaded only when the module is on.**
+### Zählwerk as an optional dependency
 
-- `zaehlwerk` is an `optionalDependencies` entry of `@sm/server`. npm installs it by default, and `npm install --omit=optional` leaves it out.
-- The server probes for it at start-up with `await import()`. If it is missing, the module is not offered and Settings → Modules explains why. Dynamic imports do not count for `check:imports`.
-- `zaehlwerk/fastify` is loaded and mounted only while the module is on. Switching the module on or off takes effect without a restart:
-  - the routes stay registered behind the module hook;
-  - the adapter is created on the first switch-on;
-  - it is closed on switch-off.
-- The web app has no dependency on Zählwerk.
-- **Releases:** Zählwerk must be public and published on npm before Steward depends on it, because Steward is public and its CI and users install from the registry. Steward's 14-day release-age rule applies to that release.
+- **Package.** `zaehlwerk` is an `optionalDependencies` entry of `@sm/server`, next to Playwright.
+- **Installation:**
+  - `npm ci` installs it by default, in the Dockerfile and in CI;
+  - `npm ci --omit=optional` leaves it out;
+  - it must have no install scripts (`scripts/install-scripts.mjs --check`).
+- **Probe.** At start-up, the server probes for it with `await import('zaehlwerk')`. Dynamic imports do not count for `check:imports`. If it is missing, the module is not offered, and Settings → Modules says why.
+- **Routes.** When the package is present and `SM_ANALYTICS` is not `off`, Steward registers its own routes under `/api/analytics/*` at boot.
+  - Fastify cannot add routes after start-up, so the routes always exist. The module hook answers `404 MODULE_OFF` while the module is off.
+  - Each route declares its access (see below) and forwards the request to Zählwerk's framework-independent handler (`zw.handler(Request)`).
+  - The Fastify plugin `zaehlwerk/fastify` is not used, so every route stays under Steward's access rules and the route matrix.
+- **Lifecycle.** The Zählwerk instance is created when the module is switched on, and at boot while it is on: that runs Zählwerk's own migrator. It is closed when the module is switched off. No restart is needed.
+- **Web app.** It has no dependency on Zählwerk.
+- **Release.** Steward is public: its CI and users install from the npm registry. Zählwerk must therefore be public and released on npm before Steward depends on it. Steward's 14-day rule (AGENTS.md) applies to that release, and to every update through Dependabot's cooldown.
 
-**Profile `internal-betrvg`, fixed.**
+### The profile, chosen when the module is first switched on
 
-- Steward passes the profile and nothing that weakens it; Zählwerk refuses weakening configuration at start-up.
-- Steward uses Zählwerk's defaults for k (5) and day-cell retention.
-- What is stored is listed in [PRIVACY.md](../PRIVACY.md):
-  - route templates, never paths with ids;
-  - event names and allow-listed properties;
-  - daily counts and visitor-days.
+- **Choice.** The administrator who first switches the module on chooses the profile:
+  - `internal-betrvg`, the default and recommended for employees in Germany;
+  - or `product`.
 
-**What is recorded.**
+  `public-site` is not offered, because Steward is not a public website. The choice is part of the step-up and is audited (`analytics.profile_chosen`).
 
-- **Page views:** the SPA sends the route template of each navigation to Zählwerk's collector (`views: 'none'`, `collector.routes` from the route table in `web/src/App.tsx`), only while the module is on (`capabilities.modules`).
-- **`process.run_started`,** from the `run.started` domain event, with the properties `trigger` (as the engine has it) and `via` (`ui`, `api` or `mcp`).
-  - Runs started over MCP keep the trigger `manual`, so the engine, its contract tests and the golden hashes stay as they are.
-  - Debug and test runs are not recorded.
-- **Set-up steps:** `setup.vault_unlocked`, `setup.sso_configured`, `setup.first_platform` and `setup.first_process`, recorded where each action succeeds.
-- **Properties:** the allow-list is `process.run_started: [trigger, via]`. Nothing else leaves the event.
+- **Operator pin.** `SM_ANALYTICS_PROFILE` (`internal-betrvg` | `product`, default unset) fixes the profile, and the UI then offers no choice. An operator whose works agreement requires `internal-betrvg` sets it.
+- **Changing it** is only possible through **Delete analytics data**, below. That empties Zählwerk's tables, so data collected under one profile is never read or kept under another. A later Zählwerk release that defines how a profile change treats stored data can lift this.
+- **Settings.** Steward passes the profile and nothing that weakens it; Zählwerk refuses weakening configuration at start-up.
 
-**Storage and jobs.**
+  | Profile           | k   | Raw events kept | Hourly rollups kept | Daily rollups kept |
+  | ----------------- | --- | --------------- | ------------------- | ------------------ |
+  | `internal-betrvg` | 5   | until day close | none                | 25 months          |
+  | `product`         | 5   | 30 days         | 13 months           | 25 months          |
 
-- Zählwerk uses Steward's database through its executor interface:
-  - SQLite synchronously;
-  - PostgreSQL synchronously through the existing bridge, with Zählwerk's `dialect: 'postgres'` option.
-- Its tables carry the prefix `zw_`. Zählwerk's own migrator creates them only when analytics is on.
-- They are classified in `server/src/migration/tables.ts` as owned by Zählwerk, so backups include them and upgrade fixtures without analytics stay unchanged.
-- Rollup, day close and retention run as Steward jobs (`jobs: 'manual'` in Zählwerk, called from the job registry), so they appear in System status.
+### What is recorded
 
-**Who sees it, and the audit: Steward's permissions, not Zählwerk's own.**
+Nothing team-scoped and nothing personal is recorded: no process, platform, team or user names, no ids.
 
-- The analytics dashboard and API are mounted at `/analytics`. Every route declares its access on the route, as every Steward route does.
-- Zählwerk's rights map to Steward roles through its `authorize` hook, which calls Steward's own checks:
-  - `view` and `admin` map to `admin` at instance level (`isAdmin`);
-  - `audit` maps to `auditor` at instance level.
-- **Instance level only.** Team admins and team auditors get nothing, because the numbers span every team. Team scope requires that a reader never sees or counts items they may not see.
-- **Nothing team-scoped is recorded.** No process ids or names, no platform names, only route templates, event names, `trigger` and `via`. The answers therefore never reveal a team's items.
-- **Audit:** every analytics query is written to Steward's audit chain (`analytics.query`) through Zählwerk's access hook, with the question but no answer. Switching the module on or off is audited as above.
-- **MCP:** nothing is exposed over MCP. A later read-only tool would be a new decision.
-- **Page:** the admin-only page _System → Usage analytics_ embeds Zählwerk's dashboard web component, themed with Mantine's colours, in English and German.
+- **Page views.** The web app sends the route template of each navigation to Zählwerk's collector (`views: 'none'`), only while the module is on.
+  - `collector.routes` is built from the route table in `web/src/App.tsx`. No template segment may carry a team or user name.
+  - A page the person may not open because of a module restriction ([ADR 0034](0034-module-access.md)) is not sent.
+- **Run starts.** `process.run_started` is recorded from the `run.started` domain event, with the properties:
+  - `trigger`, as the engine has it;
+  - `via`: `ui`, `api` or `mcp`.
+
+  Today the origin carries only the trigger, so `via` is a small additive change: an optional value passed to `engine.start` and into the `run.started` event. It is neither persisted nor hashed, so `engine-contract.test.ts` and the golden hashes stay unchanged; #339 verifies this. Runs started over MCP keep the trigger `manual`. Debug runs, test runs and dry runs are not recorded.
+
+- **Set-up steps.** These are instance-wide facts, recorded where each action succeeds:
+  - `setup.vault_unlocked`;
+  - `setup.sso_configured`;
+  - `setup.first_platform`;
+  - `setup.first_process`.
+- **Allow-list.** The property allow-list is `process.run_started: [trigger, via]`. Nothing else leaves an event.
+
+### Who sees it: Steward's permissions
+
+- **Mapping.** Zählwerk's `authorize` hook calls Steward's checks on the instance roles (`u.roles`):
+  - `view` and `admin` map to an administrator (`ACCESS.adminSession`);
+  - `audit` maps to `auditor` or administrator (`hasRole(u, ['auditor', 'admin'])`).
+- **Team roles get nothing,** including a team auditor. Admin is an instance role only, and team roles (`TEAM_ROLES`) are not consulted.
+- **Team scope holds:** the answers reach only people who may see every team's items, and they contain no item of any team.
+- **Route declarations.** Every `/api/analytics` route declares this access in `config.access`, so the route permission matrix covers it.
+- **Audit.** Every analytics query is written to the audit chain with `audit({ action: 'analytics.query', … })` (`server/src/audit.ts`), inside the request context:
+  - the details hold the metrics, dimensions, period and filter names;
+  - they hold no filter values and no answer.
+- **MCP.** Nothing is exposed over MCP; a read-only tool would be a new decision.
+- **Page.** The page _System → Usage analytics_ (`/system/analytics`, administrators) embeds Zählwerk's dashboard web component.
+  - The component is served as a static file from `/api/analytics/`. The CSP's `script-src 'self'` and `style-src 'self' 'unsafe-inline'` allow it, and no inline script is added.
+  - It is themed with Mantine's colours through `--zw-*`, in English and German.
+
+### Storage, jobs and data lifecycle
+
+- **Database.** Zählwerk uses Steward's database through its synchronous executor interface, wrapping `db()` (`run`, `all`, `get`, inside `db().tx`).
+  - On SQLite that is direct.
+  - On PostgreSQL it goes through the same worker-thread bridge, with Zählwerk's `dialect: 'postgres'`.
+  - Its tables carry the prefix `zw_`.
+- **Steward's migrations** are unaffected: Zählwerk's tables are not part of Steward's migration list, and Zählwerk migrates them itself.
+- **Migration packages.** `server/src/migration/tables.ts` gets a prefix class (`zw_`, not moved: the aggregates belong to the instance), and `migration-tables.test.ts` is adapted. Migration packages therefore carry no analytics data. Backups and restores are database snapshots and include the tables like any others; a restore brings back the aggregates of that time.
+- **Jobs.** Rollup, day close and retention run as one Steward job (`jobs: 'manual'` in Zählwerk, `runJobs()` called from the job's `run(signal)`). It appears in System status.
+  - The feature manifest registers it at boot even when the package is missing; it then returns at once.
+  - With the module off, it does nothing, so stored aggregates neither grow nor expire.
+  - [ADR 0002](0002-single-active-instance-with-lease-lock.md) keeps one active instance, so the job needs no lease of its own.
+- **Delete analytics data.** An administrator action with a step-up, audited as `analytics.data_deleted`, that empties all `zw_` tables. It is the way to remove the data for good, and to change the profile.
 
 ## Consequences
 
 **Easier:**
 
-- Installations that want the four answers get them from their own database, with no external service.
-- The privacy rules live in one place (Zählwerk's profile) and are checked by its conformance scenarios.
+- Installations that want the four answers get them from their own database, without an external service.
+- The privacy rules live in one place, Zählwerk's profile, and Zählwerk's conformance scenarios check them.
 
 **Accepted:**
 
-- **Dependency hygiene:** a second optional dependency besides Playwright. CI runs one job without it installed.
-- **Gaps in the data:** analytics answers only what was recorded after it was turned on, and numbers below k stay hidden by design. Small teams see little.
-- **The agreement is outside Steward:** an administrator can switch the module on without a works agreement. Steward cannot check one; it says that one is needed, audits the switch, and lets the operator forbid the module (`SM_ANALYTICS=off`).
+- **A second optional dependency** besides Playwright. CI gets one job that runs `npm ci --omit=optional` and the full test suite.
+- **Only data recorded after switch-on,** and numbers below k stay hidden by design. Small teams see little.
+- **No works-agreement check:** Steward cannot verify that an agreement exists. It says one may be needed, audits the switch, and lets the operator forbid the module (`SM_ANALYTICS=off`) or pin the profile (`SM_ANALYTICS_PROFILE`).
+- **Changing the profile deletes the collected data.**
 
 **Revisit when:**
 
-- Steward needs analytics for non-employee users (another profile);
-- Zählwerk's spec changes what `internal-betrvg` stores;
-- the works agreement template in Zählwerk's compliance export changes.
+- Steward needs analytics for people outside the organisation;
+- Zählwerk defines profile changes on stored data;
+- Zählwerk's `internal-betrvg` profile changes what it stores.
 
-Implemented in [#338](https://github.com/vxrz/steward/issues/338) (module and dependency), [#339](https://github.com/vxrz/steward/issues/339) (events), [#340](https://github.com/vxrz/steward/issues/340) (page views and page) and [#341](https://github.com/vxrz/steward/issues/341) (works-agreement annex).
+**Implementation:**
+
+- [#338](https://github.com/vxrz/steward/issues/338): module, dependency, routes, profile and deletion. Also an [ARCHITECTURE.md](../ARCHITECTURE.md) link, the `PRIVACY.md` entry and `docs/MODULES.md`.
+- [#339](https://github.com/vxrz/steward/issues/339): events.
+- [#340](https://github.com/vxrz/steward/issues/340): page views and the page.
+- [#341](https://github.com/vxrz/steward/issues/341): works-agreement annex.
