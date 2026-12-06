@@ -34,6 +34,12 @@ async function events(): Promise<Recorded[]> {
     .map((r) => ({ name: r.name, props: typeof r.props === 'string' ? JSON.parse(r.props) : ((r.props as Record<string, unknown> | null) ?? null) }));
 }
 const named = async (name: string) => (await events()).filter((e) => e.name === name);
+// how often each set of props was recorded: events within one timestamp come back in any order (PostgreSQL)
+const tally = async (name: string) => {
+  const counts: Record<string, number> = {};
+  for (const e of await named(name)) counts[JSON.stringify(e.props)] = (counts[JSON.stringify(e.props)] ?? 0) + 1;
+  return counts;
+};
 const settled = () => new Promise((r) => setTimeout(r, 150));
 
 const PROCESS = {
@@ -143,15 +149,17 @@ describe.runIf(ZAEHLWERK)('module on', () => {
     expect(await named('process.run_started')).toHaveLength(before);
 
     // a live run over the web app's session: the platform answers nothing (port 9), so the run fails – it started
+    const ui = JSON.stringify({ trigger: 'manual', via: 'ui' });
+    const uiBefore = (await tally('process.run_started'))[ui] ?? 0;
     await startRun({ processId });
     await vi.waitFor(async () => expect(await named('process.run_started')).toHaveLength(before + 1));
-    const [rec] = (await named('process.run_started')).slice(-1);
-    expect(rec!.props).toEqual({ trigger: 'manual', via: 'ui' });
+    expect((await tally('process.run_started'))[ui]).toBe(uiBefore + 1);
   });
 
   it('a run started with an API token says api; one started through MCP says mcp; no name leaves', async () => {
     const processId = (await s.api('GET', '/processes')).find((p: { name: string }) => p.name === 'Analytics probe').id;
     const before = (await named('process.run_started')).length;
+    const tallied = await tally('process.run_started');
     const token = await s.api('POST', '/me/tokens', { name: 'analytics', scope: 'full' });
     const res = await fetch(`${s.base}/api/runs`, {
       method: 'POST',
@@ -170,11 +178,11 @@ describe.runIf(ZAEHLWERK)('module on', () => {
     );
     await vi.waitFor(async () => expect(await named('process.run_started')).toHaveLength(before + 2));
 
-    const recs = (await named('process.run_started')).slice(before).map((e) => e.props);
-    expect(recs).toEqual([
-      { trigger: 'manual', via: 'api' },
-      { trigger: 'manual', via: 'mcp' },
-    ]);
+    const after = await tally('process.run_started');
+    const api = JSON.stringify({ trigger: 'manual', via: 'api' });
+    const mcp = JSON.stringify({ trigger: 'manual', via: 'mcp' });
+    expect(after[api]).toBe((tallied[api] ?? 0) + 1);
+    expect(after[mcp]).toBe((tallied[mcp] ?? 0) + 1);
     const everything = JSON.stringify(await events());
     for (const secret of ['Analytics probe', 'Probe API', 'admin', platformId, processId]) expect(everything).not.toContain(secret);
   });
