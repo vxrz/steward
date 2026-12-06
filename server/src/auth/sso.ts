@@ -38,6 +38,7 @@ import {
 import { db } from '../db.js';
 import { vault } from '../vault.js';
 import { audit } from '../audit.js';
+import { trackSetupStep } from '../analytics/track.js';
 import { logger } from '../log.js';
 import { HttpError, newId, nowIso, parseJson, sha256 } from '../util.js';
 import { checkMac, configMac } from '../integrity.js';
@@ -441,6 +442,7 @@ export function saveProvider(input: SsoProviderInput, id?: string): SsoProvider 
     }
   });
   configCache.delete(pid);
+  if (!before) trackSetupStep('setup.sso_configured', 'identity_providers');
   return toProvider(db().get<ProviderRow>('SELECT * FROM identity_providers WHERE id = ?', pid)!, true);
 }
 

@@ -15,6 +15,9 @@ export interface RunDebugMark {
   nodeId?: string;
 }
 
+/** How a person or a program started a run: the web app, the public API with a token, or MCP. Only on the event, never stored. */
+export type RunVia = 'ui' | 'api' | 'mcp';
+
 /**
  * The engine's event stream (ADR 0011: no second bus, no outbox in 0.10.0). `mode` and `debug` on run.started and
  * run.finished are additive: live / dry / test, and null for an ordinary run.
@@ -29,6 +32,10 @@ export interface DomainEvents {
     dryRun: boolean;
     mode?: 'live' | 'dry' | 'test';
     debug?: RunDebugMark | null;
+    /** How the start came in, when the caller said so (usage analytics): in memory only, not in the record, the audit or any hash */
+    via?: RunVia;
+    /** The run continues after a restart or a wait: it is not a start */
+    resumed?: boolean;
   };
   'run.finished': {
     runId: string;

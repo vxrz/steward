@@ -22,6 +22,7 @@ import { aclOf, writeAlias, heldByAuthor } from '../auth/acl-shares.js';
 import { PLATFORM_SHARE_KIND } from './shares.js';
 import { vault } from '../vault.js';
 import { audit } from '../audit.js';
+import { trackSetupStep } from '../analytics/track.js';
 import { config } from '../config.js';
 import { HttpError, newId, nowIso, parseJson, pathInside, sha256 } from '../util.js';
 import { parseYaml, SPEC_YAML } from '../yaml-safe.js';
@@ -403,6 +404,7 @@ export function createPlatform(input: PlatformInput): Platform {
     });
     sealPlatform(id);
   });
+  trackSetupStep('setup.first_platform', 'platforms');
   return getPlatform(id);
 }
 

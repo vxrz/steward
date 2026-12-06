@@ -23,7 +23,7 @@ import * as scheduler from '../scheduler.js';
 import { runReportHtml } from '../reports.js';
 import { uploadedFile } from '../records/routes.js';
 import { contentDisposition, downloadType } from '../records/attachments.js';
-import { currentActor } from '../auth/context.js';
+import { currentActor, viaApiToken } from '../auth/context.js';
 import * as users from '../auth/users.js';
 import { processAccess } from '../auth/step-up-rules.js';
 import { requireCapability } from '../auth/permissions.js';
@@ -190,6 +190,7 @@ export async function processRoutes(app: FastifyInstance): Promise<void> {
       mode: modeOf(b),
       actor: currentActor(),
       origin: { trigger: 'manual' },
+      via: viaApiToken() ? 'api' : 'ui',
     });
     return { id: runId };
   });

@@ -1,0 +1,45 @@
+import { db } from '../db.js';
+import { moduleEnabled } from '../modules/registry.js';
+import { logger } from '../log.js';
+import { readSetting, writeSetting } from '../settings.js';
+import { analyticsInstance } from './instance.js';
+import type { AnalyticsEvent } from './vocabulary.js';
+
+/**
+ * Records an event. A no-op while the module is off (the instance stays open then, so the module switch is checked
+ * here). It never throws and is not waited for: a failure only logs a warning, so the action it follows is neither
+ * slowed nor failed.
+ */
+export function trackEvent(name: AnalyticsEvent, props?: Record<string, unknown>): void {
+  try {
+    const zw = analyticsInstance();
+    if (!zw || !moduleEnabled('analytics')) return;
+    zw.track(name, props).catch((err: unknown) => logger.warn({ err, event: name }, 'usage analytics: an event could not be recorded'));
+  } catch (err) {
+    logger.warn({ err, event: name }, 'usage analytics: an event could not be recorded');
+  }
+}
+
+const STEPS_KEY = 'analytics.setupSteps';
+
+/**
+ * Records a set-up step once. The steps are facts about the instance, so "once" has to hold across restarts and
+ * across a deleted-and-recreated platform: the step is written to a setting (`analytics.setupSteps`) when it is
+ * recorded, and never again after that. Zählwerk does not de-duplicate events.
+ *
+ * `firstOf` names the table of what the step is about (platforms, processes, SSO providers): the step counts only when
+ * that action made its first row, so a platform added long after the switch-on is not "the first platform". The check
+ * runs after the insert and only while the module is on.
+ */
+export function trackSetupStep(name: Exclude<AnalyticsEvent, 'process.run_started'>, firstOf?: 'platforms' | 'processes' | 'identity_providers'): void {
+  try {
+    if (!analyticsInstance() || !moduleEnabled('analytics')) return;
+    if (firstOf && (db().get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${firstOf}`)?.n ?? 0) !== 1) return;
+    const done = readSetting<string[]>(STEPS_KEY, []);
+    if (done.includes(name)) return;
+    writeSetting(STEPS_KEY, [...done, name]);
+    trackEvent(name);
+  } catch (err) {
+    logger.warn({ err, event: name }, 'usage analytics: a set-up step could not be recorded');
+  }
+}
