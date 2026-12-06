@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Machine blueprints**: the data points mapped to a signal were cut off at the bottom and overlapped when they wrapped, the Signal column was too narrow and the Actions column header was cut off. The data points now fit their text and wrap, long names break instead of being squeezed, and the column header of the actions is hidden visually but still read by screen readers.
+
 ## [0.32.1] - 2026-12-03
 
 Steward 0.32.1 fixes AWS roles: with _Assume role_ set, the connection test and every read failed with "AssumeRole … failed with HTTP 200", although AWS had granted the role. Backups and exports to an S3 bucket with default Object Lock retention work: S3 refused their uploads without a checksum. The restore test downloads a large backup in parts: a 14 GB backup ran into the request timeout. It updates `ws`, `minimatch` and `glob` for new advisories and adds the upgrade fixture of 0.32.0. No database migrations.

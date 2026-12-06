@@ -1,5 +1,22 @@
 import { useState } from 'react';
-import { Anchor, Badge, Button, Checkbox, CloseButton, Group, Menu, Paper, Select, Stack, Table, Text, TextInput, Textarea, ActionIcon } from '@mantine/core';
+import {
+  Anchor,
+  Badge,
+  Button,
+  Checkbox,
+  CloseButton,
+  Group,
+  Menu,
+  Paper,
+  Select,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  Textarea,
+  ActionIcon,
+  VisuallyHidden,
+} from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { IconDots, IconListCheck, IconPlus } from '@tabler/icons-react';
@@ -181,12 +198,12 @@ export function BlueprintCoverageSection({ kind, id, points }: { kind: Blueprint
                 <Table verticalSpacing="xs" aria-label={t('coverage.signalsOf', { name: bp.blueprint.name })}>
                   <Table.Thead>
                     <Table.Tr>
-                      <Table.Th>{t('coverage.signalCell')}</Table.Th>
+                      <Table.Th miw={180}>{t('coverage.signalCell')}</Table.Th>
                       <Table.Th>{t('coverage.stateCell')}</Table.Th>
                       <Table.Th>{t('coverage.pointsCell')}</Table.Th>
                       {canEdit && (
-                        <Table.Th>
-                          <span className="sr-only">{t('coverage.actionsCell')}</span>
+                        <Table.Th w={48}>
+                          <VisuallyHidden>{t('coverage.actionsCell')}</VisuallyHidden>
                         </Table.Th>
                       )}
                     </Table.Tr>
@@ -310,14 +327,17 @@ function SignalDetail({
   return (
     <Stack gap={4}>
       {s.points.length > 0 && (
-        <Group gap={4} wrap="wrap">
+        <Group gap={6} wrap="wrap">
           {s.points.map((p) => (
             <Badge
               key={p.id}
-              size="xs"
+              size="lg"
               variant="default"
               tt="none"
+              h="auto"
+              py={3}
               className="mono"
+              styles={{ root: { maxWidth: '100%' }, label: { whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.35 } }}
               color={p.missing ? 'red' : undefined}
               title={p.source !== kind ? t('coverage.viaAsset') : undefined}
             >
@@ -329,7 +349,7 @@ function SignalDetail({
                   aria-label={t('coverage.unmapPoint', { name: p.name })}
                   onClick={() => onUnmap(p.id)}
                   data-testid={`unmap-${p.id}`}
-                  style={{ display: 'inline-flex', verticalAlign: 'middle' }}
+                  style={{ display: 'inline-flex', verticalAlign: 'middle', marginInlineStart: 2 }}
                 />
               )}
             </Badge>
