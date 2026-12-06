@@ -216,6 +216,63 @@ describe.runIf(ZAEHLWERK)('module on', () => {
     expect(JSON.stringify(entries.filter((e) => e.runId === b))).not.toMatch(/"via"/);
   });
 
+  it('a run that waits for a slot is recorded with its via once it starts', async () => {
+    const { config } = await import('../src/config.js');
+    const { engine } = await import('../src/engine/index.js');
+    const { runAs } = await import('../src/auth/context.js');
+    const { findUserByName, toAuthUser } = await import('../src/auth/users.js');
+    const admin = toAuthUser(findUserByName('admin')!);
+    const waits = (
+      await s.api('POST', '/processes', {
+        definition: {
+          name: 'Analytics waits',
+          connections: [],
+          inputs: [],
+          nodes: [
+            { id: 'start', type: 'start', x: 0, y: 0 },
+            { id: 'w', type: 'wait', x: 0, y: 0, seconds: 30 },
+          ],
+          wires: [{ from: 'start', port: 'out', to: 'w' }],
+        },
+      })
+    ).id;
+    const mcp = JSON.stringify({ trigger: 'manual', via: 'mcp' });
+    const before = await tally('process.run_started');
+    const limit = config.maxConcurrentRuns;
+    config.maxConcurrentRuns = 1;
+    try {
+      const a = await s.api('POST', '/runs', { processId: waits });
+      const b = await runAs(admin, () =>
+        engine().start({ processId: waits, inputs: {}, bindings: {}, mode: 'live', actor: 'admin', origin: { trigger: 'manual' }, via: 'mcp' }),
+      );
+      expect(b.status).toBe('queued');
+      await settled();
+      // queued: not started yet, not recorded
+      expect((await tally('process.run_started'))[mcp] ?? 0).toBe(before[mcp] ?? 0);
+      await s.api('POST', `/runs/${a.id}/cancel`, {});
+      await vi.waitFor(async () => expect((await tally('process.run_started'))[mcp] ?? 0).toBe((before[mcp] ?? 0) + 1));
+      await s.api('POST', `/runs/${b.runId}/cancel`, {});
+      await s.waitRun(b.runId, ['cancelled']);
+    } finally {
+      config.maxConcurrentRuns = limit;
+    }
+  });
+
+  it('a run that resumes is not counted as a second start', async () => {
+    const { db } = await import('../src/db.js');
+    const processId = (await s.api('GET', '/processes')).find((p: { name: string }) => p.name === 'Analytics probe').id;
+    const id = await startRun({ processId });
+    await vi.waitFor(async () => expect(Object.keys(await tally('process.run_started')).length).toBeGreaterThan(0));
+    await settled();
+    const before = await tally('process.run_started');
+    // as after a restart: the run resumes from its journal
+    db().run("UPDATE runs SET status = 'interrupted', finished_at = NULL, error = NULL WHERE id = ?", id);
+    await s.api('POST', `/runs/${id}/resume`);
+    await s.waitRun(id, ['succeeded', 'failed', 'cancelled']);
+    await settled();
+    expect(await tally('process.run_started')).toEqual(before);
+  });
+
   it('is a no-op again once the module is switched off', async () => {
     await s.api('PUT', '/settings/modules/analytics', { enabled: false });
     const processId = (await s.api('GET', '/processes')).find((p: { name: string }) => p.name === 'Analytics probe').id;
