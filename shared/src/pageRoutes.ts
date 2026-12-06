@@ -189,7 +189,14 @@ export function pageRouteOf(pathname: string, routes: readonly string[] = PAGE_R
 export function pageViewRoute(pathname: string, moduleUsable: (id: ModuleId) => boolean, reachable: (pathname: string) => boolean = () => true): string | null {
   const route = pageRouteOf(pathname);
   if (!route || !reachable(pathname)) return null;
+  return pageModulesUsable(route, moduleUsable) ? route : null;
+}
+
+/**
+ * Whether every module that owns the page (the module itself, and the one whose access it follows) is usable. The web app
+ * asks before it sends a view; the server asks again for what it receives (a modified client could name any template).
+ */
+export function pageModulesUsable(route: string, moduleUsable: (id: ModuleId) => boolean): boolean {
   const owners = MODULES.filter((m) => m.pages.some((p) => underPrefix(route, p)));
-  // the module itself, and the one whose access it follows
-  return owners.every((m) => moduleUsable(m.id) && moduleUsable(accessModule(m.id))) ? route : null;
+  return owners.every((m) => moduleUsable(m.id) && moduleUsable(accessModule(m.id)));
 }

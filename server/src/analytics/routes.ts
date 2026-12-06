@@ -1,5 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { pageModulesUsable } from '@sm/shared';
 import { ACCESS, me, type RouteAccess } from '../auth/access.js';
+import { currentUser } from '../auth/context.js';
+import { moduleUseStates } from '../modules/access.js';
 import { logger } from '../log.js';
 import { moduleOff } from '../modules/registry.js';
 import { cleanupBlocked, loadZaehlwerk, storedProfile } from './state.js';
@@ -29,6 +32,28 @@ const AUDITOR_OR_ADMIN = { auth: 'session', roles: ['auditor', 'admin'] } as con
 function bodyOf(req: FastifyRequest): string | undefined {
   if (req.method !== 'POST' || req.body === undefined || req.body === null) return undefined;
   return typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+}
+
+/**
+ * A view of a page of a module the caller may not use (off, or not theirs – ADR 0034) is not counted: the web app does
+ * not send it, and a modified client must not be able to count it. Templates this check cannot read are left to
+ * Zählwerk, which refuses what is not a listed template.
+ */
+function mayCount(req: FastifyRequest): boolean {
+  const body = req.body;
+  const raw = typeof body === 'string' ? safeJson(body) : body;
+  const route = raw && typeof raw === 'object' ? (raw as { route?: unknown }).route : undefined;
+  if (typeof route !== 'string') return true;
+  const states = moduleUseStates(currentUser());
+  return pageModulesUsable(route, (id) => states[id] === 'on');
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 async function forward(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
@@ -71,7 +96,15 @@ export async function analyticsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/analytics/api/v1/access-log', { config: { access: AUDITOR_OR_ADMIN } }, forward);
   // any signed-in person's page view (the web app sends it while the module is on; app.ts answers 404 MODULE_OFF
   // otherwise). A session, not a token: it is the browser's own. Status viewers and module-only users navigate too.
-  app.post('/analytics/collect', { config: { access: COLLECT } }, forward);
+  app.post('/analytics/collect', { config: { access: COLLECT } }, async (req, reply) => {
+    if (!mayCount(req)) {
+      // dropped, and answered like a view that was taken (204): the caller knows which modules they use (GET /auth/status),
+      // so a refusal would tell them nothing new – a client that is behind a module switch is not shown an error either
+      reply.code(204);
+      return reply.send();
+    }
+    return forward(req, reply);
+  });
   app.get('/analytics/dashboard.js', { config: { access: ACCESS.adminSession } }, forward);
   app.delete('/settings/analytics/data', { config: { access: ACCESS.adminSession, stepUp: { action: 'deleteAnalyticsData' } } }, async () =>
     deleteAnalyticsData(),

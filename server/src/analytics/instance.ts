@@ -19,7 +19,10 @@ export const BASE_PATH = '/api/analytics';
 
 /**
  * Page views per client address and minute (Zählwerk keeps the count in memory, per process, and never stores the
- * address). Zählwerk's default is 60; a whole office behind one address navigates more than that.
+ * address). Zählwerk's default is 60; an office behind one address (a NAT or proxy) navigates more than that, so it is
+ * 600. The limit stays one bucket per address: Steward leaves Zählwerk's trustProxy unset, so X-Forwarded-For is ignored
+ * (the address is Fastify's, handed over by routes.ts) and everyone behind one address shares the bucket. It guards
+ * against a flood from one client; the figures are not meant to be exact to the view.
  */
 const COLLECT_RATE_LIMIT = 600;
 

@@ -1,4 +1,4 @@
-import { PAGE_ROUTES } from '@sm/shared';
+import { PAGE_ROUTES, pageModulesUsable } from '@sm/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ADMIN, authHeaders, loginCookie, setEnv, setup, startTestServer, type Client, type TestServer } from './helpers.js';
 
@@ -160,14 +160,19 @@ describe.runIf(ZAEHLWERK)('switching usage analytics on and off', () => {
     const count = () => rows('zw_events');
     const before = await count();
     // every template of the web app is one the collector accepts (none refused as no template)
+    // (a page of a module that is off here – the plant registry, data products – is dropped by the server, see below)
+    const use = (await s.api('GET', '/auth/status')).me.capabilities.moduleAccess as Record<string, string>;
+    const taken = PAGE_ROUTES.filter((r) => pageModulesUsable(r, (id) => use[id] === 'on'));
+    expect(taken.length).toBeGreaterThan(80);
+    expect(taken.length).toBeLessThan(PAGE_ROUTES.length);
     for (const route of PAGE_ROUTES) await s.api('POST', '/analytics/collect', { route });
-    expect(await count()).toBe(before + PAGE_ROUTES.length);
+    expect(await count()).toBe(before + taken.length);
     // not an address, an id, a name or anything else: counted as dropped, never stored
     for (const route of ['/runs/run_1234567890abcdef', '/teams/Payments', '/users/jane@acme.example', '/runs?x=1', '/system/unknown', 'runs', '']) {
       expect(await status(s.api, 'POST', '/analytics/collect', { route }), route).toMatchObject({ status: 400 });
     }
     expect(await status(s.api, 'POST', '/analytics/collect', { route: '/runs', extra: 1 })).toMatchObject({ status: 400 });
-    expect(await count()).toBe(before + PAGE_ROUTES.length);
+    expect(await count()).toBe(before + taken.length);
     const stored = d.all<Record<string, unknown>>('SELECT * FROM zw_events ORDER BY ts DESC LIMIT 5');
     expect(JSON.stringify(stored)).not.toMatch(/run_1234567890abcdef|Payments|jane@acme/);
     // text/plain, like a browser's beacon
@@ -178,7 +183,7 @@ describe.runIf(ZAEHLWERK)('switching usage analytics on and off', () => {
       body: JSON.stringify({ route: '/runs/:id' }),
     });
     expect(res.status).toBe(204);
-    expect(await count()).toBe(before + PAGE_ROUTES.length + 1);
+    expect(await count()).toBe(before + taken.length + 1);
 
     // any signed-in person's own session: every role, not only the people who may read the figures
     for (const user of ['audrey', 'dana', 'olivia', 'adam', 'vera']) {
@@ -203,6 +208,27 @@ describe.runIf(ZAEHLWERK)('switching usage analytics on and off', () => {
     expect(viaToken.status).toBe(403);
     // a collect is no query: nothing is written to the audit log
     expect((await auditOf('analytics.query')).every((e) => e.details?.action === 'stats' || e.details?.action === 'access_log')).toBe(true);
+    // the server drops a view of a page whose module the caller may not use, and answers as for one that was taken
+    const viewsOf = async (route: string) => Number((await db()).get<{ n: number }>('SELECT COUNT(*) AS n FROM zw_events WHERE name = ?', route)!.n);
+    const costsBefore = await viewsOf('/costs');
+    await s.api('PUT', '/settings/modules/costs/access', { mode: 'selected', grants: [{ subject: 'user:dana' }] });
+    try {
+      expect(await status(await as('olivia'), 'POST', '/analytics/collect', { route: '/costs' })).toEqual({ status: 200, code: '' });
+      expect(await viewsOf('/costs')).toBe(costsBefore);
+      expect(await status(await as('dana'), 'POST', '/analytics/collect', { route: '/costs' })).toEqual({ status: 200, code: '' });
+      expect(await viewsOf('/costs')).toBe(costsBefore + 1);
+    } finally {
+      await s.api('PUT', '/settings/modules/costs/access', { mode: 'everyone', grants: [] });
+    }
+    await s.api('PUT', '/settings/modules/costs', { enabled: false });
+    try {
+      const detail = await viewsOf('/costs/:scope/:id');
+      await s.api('POST', '/analytics/collect', { route: '/costs/:scope/:id' });
+      expect(await viewsOf('/costs/:scope/:id')).toBe(detail);
+      await s.api('POST', '/analytics/collect', { route: '/runs' });
+    } finally {
+      await s.api('PUT', '/settings/modules/costs', { enabled: true });
+    }
     // the later tests count what they record themselves
     d.run('DELETE FROM zw_events');
   });
