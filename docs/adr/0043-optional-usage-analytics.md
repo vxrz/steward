@@ -137,8 +137,8 @@ Nothing team-scoped and nothing personal is recorded: no process, platform, team
   - With the module off, it does nothing, so stored aggregates neither grow nor expire.
   - [ADR 0002](0002-single-active-instance-with-lease-lock.md) keeps one active instance, so the job needs no lease of its own.
 - **Delete analytics data.** `DELETE /api/settings/analytics/data`.
-  - **Access:** `ACCESS.adminSession` with a step-up, under a new control point `analytics.delete`. It is audited with `audit({ action: 'analytics.data_deleted', entityType: 'module', entityId: 'analytics' })`.
-  - **Effect:** in one `db().tx`, it empties every `zw_` table and clears the stored profile, so the next switch-on asks for one again.
+  - **Access:** `ACCESS.adminSession` with a step-up (action `deleteAnalyticsData`), under a new control point `analytics.delete` in `shared/src/assurance.ts` and its English and German texts. It is audited with `audit({ action: 'analytics.data_deleted', entityType: 'module', entityId: 'analytics' })`.
+  - **Effect:** in one `db().tx`, it empties every `zw_` table, clears the stored profile and switches the module off (audited as `module.disabled` as well). The next switch-on therefore asks for a profile again, and a module that is on never lacks a stored profile.
   - **When it works:** it sits under settings, not under the module's prefix, so it also works while the module is off or not offered. Where the tables do not exist, it only clears the profile.
   - **Use:** it is the way to remove the data for good, and to change the profile.
 
