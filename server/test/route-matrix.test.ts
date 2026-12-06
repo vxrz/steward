@@ -1505,6 +1505,12 @@ const EXPECT: Record<string, Access> = {
   'GET /api/settings/modules/:id/access': ADMIN,
   'PUT /api/settings/modules/:id/access': ADMIN,
   'POST /api/settings/modules/:id/access/preview': ADMIN,
+  // usage analytics (ADR 0043): the figures and the dashboard component for administrators, the access log for
+  // auditors too – instance roles only, in a signed-in session; deleting the data asks for a step-up
+  'GET /api/analytics/api/v1/meta': ADMIN,
+  'GET /api/analytics/api/v1/stats': ADMIN,
+  'GET /api/analytics/api/v1/access-log': ADMIN_AUDITOR,
+  'GET /api/analytics/dashboard.js': ADMIN,
   // what the signed-in person may see (the sidebar, honest empty states): two booleans per area, their own
   'GET /api/me/visibility': ALL,
   // the map of sites (#234): its source is the administrators' (a session); tiles for everyone who sees the registry
@@ -1727,6 +1733,11 @@ const EXPECT: Record<string, Access> = {
 
 /** Routes that only work with an interactive session: an API token must not manage identities, the vault or sign-in. */
 const SESSION_ONLY = [
+  // usage analytics (ADR 0043): read and deleted in the app only
+  'GET /api/analytics/api/v1/meta',
+  'GET /api/analytics/api/v1/stats',
+  'GET /api/analytics/api/v1/access-log',
+  'GET /api/analytics/dashboard.js',
   // the contacts directory (0.25.1, ADR 0038): personal data of people outside Steward, read and changed in the app
   'GET /api/contacts',
   'GET /api/contacts/duplicates',
@@ -2219,6 +2230,7 @@ const STEP_UP: Record<string, 'always' | { sensitive: unknown; harmless: unknown
     harmless: { scope: 'installation', scopeId: '', tokensPerDay: 500, tokensPerMonth: null },
   },
   'PUT /api/backups/passphrase': 'always',
+  // usage analytics (ADR 0043): deleting its data, for good
   // where the map of sites fetches its tiles from (#234; the fixtures use OpenStreetMap, the demo's mock of it)
   'PUT /api/settings/plant/map': { sensitive: { source: 'openfreemap' }, harmless: { source: 'osm' } },
   // switching a module (0.11.0, ADR 0016); repeating its state is harmless – the plant registry's own switch, too
@@ -2431,7 +2443,21 @@ const STEP_UP_BY_POLICY = [
 ];
 
 /** GET routes whose fixtures cannot give a 2xx (nothing to find); refusals are still checked. */
+// usage analytics needs the optional package zaehlwerk (ADR 0043): without it (the CI job with npm ci --omit=optional)
+// the module is not offered, and its routes answer 404 MODULE_OFF to the roles allowed as well
+const ZAEHLWERK = await import('zaehlwerk').then(
+  () => true,
+  () => false,
+);
+const ANALYTICS_GETS = [
+  'GET /api/analytics/api/v1/meta',
+  'GET /api/analytics/api/v1/stats',
+  'GET /api/analytics/api/v1/access-log',
+  'GET /api/analytics/dashboard.js',
+];
+
 const NO_POSITIVE = new Set([
+  ...(ZAEHLWERK ? [] : ANALYTICS_GETS),
   // 0.25.0: a background import's progress – only its starter's (and the fixtures start none: 404)
   'GET /api/data-products/import/jobs/:id',
   // the Teams app package needs the bot's app id (none in the fixtures: 409)
@@ -2688,6 +2714,8 @@ function fill(url: string): string {
 
 /** Query strings some routes need. */
 const QUERY: Record<string, string> = {
+  // usage analytics (ADR 0043): a question Zählwerk answers: events of the last seven days
+  'GET /api/analytics/api/v1/stats': '?metrics=events&period=7d',
   'GET /api/data-products/:id/ports/:portId/actual': '?environment=prod',
   'GET /api/data-products/:id/promotion': '?from=prod&to=dev',
   'GET /api/data-products/:id/semantic-model/valid': '?date=2026-01-01',
@@ -3350,6 +3378,8 @@ beforeAll(async () => {
   // data products (ADR 0036): the module on; a domain, a data object, a product with two members, an output port bound
   // in prod, a consumer and a step – all of the whole instance (made by the administrator)
   await a('PUT', '/settings/modules/dataProducts', { enabled: true });
+  // usage analytics (ADR 0043): on, under the profile recommended for employees in Germany
+  if (ZAEHLWERK) await a('PUT', '/settings/modules/analytics', { enabled: true, profile: 'internal-betrvg' });
   fx.dataDomain = (await a('POST', '/data-domains', { key: 'matrix', name: 'Matrix domain' })).id;
   fx.dataObject = (await a('POST', '/data-objects', { key: 'matrix-object', name: 'Matrix object', domainId: fx.dataDomain })).id;
   const snowflake = (await a('GET', '/platforms')).find((p: { kind: string }) => p.kind === 'snowflake').id;

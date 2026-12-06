@@ -26,7 +26,7 @@ import {
   type PackageTeam,
   type PackageUser,
 } from './format.js';
-import { FILE_DIRS, NOT_MOVED, SETTINGS_MOVED, USER_ID_TABLES } from './tables.js';
+import { FILE_DIRS, notMovedTable, SETTINGS_MOVED, USER_ID_TABLES } from './tables.js';
 
 /** Paths to stored files (run artifacts) are written relative to the data folder: "@data/artifacts/…". */
 export const DATA_PREFIX = '@data/';
@@ -136,7 +136,7 @@ export async function exportPackage(opts: { out: string; transferPassphrase: str
     // ---- one consistent read of the database (synchronous; table contents go to temporary files) ----
     d.tx(() => {
       if (d.dialect === 'postgres') d.exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-      const moved = tables(d).filter((t) => !(t in NOT_MOVED));
+      const moved = tables(d).filter((t) => !notMovedTable(t));
       for (const t of moved) {
         const cols = columns(d, t).filter((c) => c !== 'rowid');
         const file = path.join(dir, `${t}.jsonl`);

@@ -17,6 +17,7 @@ import { readSetting, writeSetting } from '../settings.js';
 import { me } from '../auth/access.js';
 import { HttpError, nowIso } from '../util.js';
 import { plantEnabled, plantSettings, updatePlantSettings } from '../plant/settings.js';
+import { notOffered, pinnedProfile, storedProfile } from '../analytics/state.js';
 
 /**
  * The module registry (0.11.0, ADR 0016): which optional areas are on. The list of modules – their routes, pages,
@@ -67,6 +68,8 @@ function ownSwitch(id: ModuleId, s: Pick<Stored, 'off' | 'on'>): boolean {
 
 /** Whether a module is on (and the module it requires, too). */
 export function moduleEnabled(id: ModuleId): boolean {
+  // usage analytics (ADR 0043): not offered – SM_ANALYTICS=off, package missing, pinned profile differs – is off
+  if (id === 'analytics' && notOffered()) return false;
   const s = stored();
   for (let m: ModuleId | undefined = id; m; m = moduleDef(m).requires) if (!ownSwitch(m, s)) return false;
   return true;
@@ -126,8 +129,15 @@ export function modulesView(): ModulesView {
     restrictable: moduleRestrictable(m.id),
     accessMode: moduleAccessMode(m.id),
     roles: moduleRolesOf(m.id),
+    ...(m.id === 'analytics' ? analyticsView() : {}),
   }));
   return { modules, updatedAt: s.updatedAt, updatedBy: s.updatedBy };
+}
+
+/** Usage analytics (ADR 0043): why it is not offered, and its stored and pinned profile. */
+function analyticsView(): Partial<ModuleState> {
+  const reason = notOffered();
+  return { ...(reason ? { notOffered: reason } : {}), profile: storedProfile(), pinnedProfile: pinnedProfile() };
 }
 
 /** Whether switching `id` to `enabled` changes anything (the step-up of PUT /api/settings/modules/:id asks only then). */

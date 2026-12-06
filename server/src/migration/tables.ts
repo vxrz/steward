@@ -113,6 +113,17 @@ export const NOT_MOVED: Record<string, string> = {
   dp_cost_usage: 'quantities of measured use read from the platforms (credits, bytes): read again on the target by the job data-products',
 };
 
+/**
+ * Tables not moved, by prefix: created by an optional package's own migrations, so they exist only where it ran
+ * (server/test/migration-tables.test.ts skips them like NOT_MOVED).
+ */
+export const NOT_MOVED_PREFIXES: Record<string, string> = {
+  zw_: 'usage analytics (Zählwerk, ADR 0043): its aggregates and access log belong to this instance and its profile – the target collects its own',
+};
+
+/** Whether a table stays out of a migration package (NOT_MOVED, or a prefix of NOT_MOVED_PREFIXES). */
+export const notMovedTable = (table: string): boolean => table in NOT_MOVED || Object.keys(NOT_MOVED_PREFIXES).some((p) => table.startsWith(p));
+
 /** Rows keyed by user id: moved for mapped users only, with the target user's id. */
 export const USER_ID_TABLES: Record<string, string> = {
   daily_summary_prefs: 'user_id',

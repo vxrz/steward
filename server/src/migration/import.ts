@@ -58,7 +58,7 @@ import {
   type PackageTeam,
   type PackageUser,
 } from './format.js';
-import { NOT_MOVED, PAUSED_ON_IMPORT, SETTINGS_MOVED, USER_ID_COLUMNS, USER_ID_TABLES, USER_REFS } from './tables.js';
+import { NOT_MOVED, NOT_MOVED_PREFIXES, notMovedTable, PAUSED_ON_IMPORT, SETTINGS_MOVED, USER_ID_COLUMNS, USER_ID_TABLES, USER_REFS } from './tables.js';
 import { mapValue, type NameMaps } from './refs.js';
 import { DATA_PREFIX } from './export.js';
 import { checkScaleRows } from '../catalogue/cia.js';
@@ -406,7 +406,7 @@ export function filledTargetTables(): string[] {
   const d = db();
   return (
     tables(d)
-      .filter((t) => !TARGET_ALLOWED.has(t))
+      .filter((t) => !TARGET_ALLOWED.has(t) && !notMovedTable(t))
       // the example support levels of a new instance (0.26.0) are replaced by the package's
       .filter((t) => t !== 'support_levels' || !onlyExampleLevels())
       .filter((t) => Number(d.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${quoteIdent(t)}`)!.n) > 0)
@@ -583,9 +583,10 @@ export function buildPlan(pkg: OpenedPackage): MigrationPlan {
       applied: settingsKeys.filter((k) => SETTINGS_MOVED.includes(k)),
       notApplied: settingsKeys.filter((k) => !SETTINGS_MOVED.includes(k) && !/^(system|vault|security|audit|maintenance)\./.test(k)),
     },
-    notMoved: Object.entries(NOT_MOVED)
-      .filter(([t]) => !['schema_version', 'schema_migrations', 'sqlite_sequence', 'engine_probe'].includes(t))
-      .map(([what, why]) => ({ what, why })),
+    notMoved: [
+      ...Object.entries(NOT_MOVED).filter(([t]) => !['schema_version', 'schema_migrations', 'sqlite_sequence', 'engine_probe'].includes(t)),
+      ...Object.entries(NOT_MOVED_PREFIXES).map(([prefix, why]): [string, string] => [`${prefix}*`, why]),
+    ].map(([what, why]) => ({ what, why })),
     blocking,
     warnings,
     providers: providers.map((p) => ({ id: p.id, displayName: p.displayName })),
@@ -1256,7 +1257,7 @@ function copyIntoTarget(
     // ---- content ----
     // the example support levels of this new instance give way to the package's (0.26.0)
     dropExampleLevels(EXAMPLES_SEEDED_KEY);
-    const order = fkOrder(d, tables(d)).filter((t) => !(t in NOT_MOVED));
+    const order = fkOrder(d, tables(d)).filter((t) => !notMovedTable(t));
     const stagingTables = new Set(tables(staging));
     for (const t of order) {
       if (!stagingTables.has(t)) continue;

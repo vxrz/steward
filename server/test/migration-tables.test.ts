@@ -16,7 +16,8 @@ describe('migration package classification', () => {
     try {
       const { Db } = await import('../src/db.js');
       const { tables, columns } = await import('../src/cli/db-copy.js');
-      const { NOT_MOVED, USER_REFS, HISTORY_COLUMNS, NOT_PEOPLE_COLUMNS, USER_ID_TABLES, USER_ID_COLUMNS } = await import('../src/migration/tables.js');
+      const { NOT_MOVED, NOT_MOVED_PREFIXES, notMovedTable, USER_REFS, HISTORY_COLUMNS, NOT_PEOPLE_COLUMNS, USER_ID_TABLES, USER_ID_COLUMNS } =
+        await import('../src/migration/tables.js');
       const d = new Db({ kind: 'sqlite', file: path.join(dir, 'x.db') });
       try {
         const known = new Set([
@@ -28,7 +29,7 @@ describe('migration package classification', () => {
         ]);
         const unclassified: string[] = [];
         for (const t of tables(d)) {
-          if (t in NOT_MOVED) continue;
+          if (notMovedTable(t)) continue;
           for (const c of columns(d, t)) if (PERSON.test(c) && !known.has(`${t}.${c}`)) unclassified.push(`${t}.${c}`);
         }
         expect(unclassified, 'person columns missing from server/src/migration/tables.ts').toEqual([]);
@@ -37,6 +38,11 @@ describe('migration package classification', () => {
         expect([...known].filter((k) => !all.has(k))).toEqual([]);
         const meta = ['sqlite_sequence', 'schema_version', 'schema_migrations'];
         expect(Object.keys(NOT_MOVED).filter((t) => !tables(d).includes(t) && !meta.includes(t))).toEqual([]);
+        // tables of an optional package's own migrations (usage analytics, ADR 0043) are classified by their prefix:
+        // they exist only where the package ran, so no Steward table may share one
+        expect(Object.keys(NOT_MOVED_PREFIXES)).toEqual(['zw_']);
+        expect(['zw_events', 'zw_salt', 'zw_rollup_hour', 'zw_rollup_day', 'zw_access_log', 'zw_meta'].every(notMovedTable)).toBe(true);
+        expect(tables(d).filter((t) => Object.keys(NOT_MOVED_PREFIXES).some((p) => t.startsWith(p)))).toEqual([]);
         // credentials are re-encrypted on import: their tables must move (team settings move with their team, the URL re-encrypted)
         const { ENCRYPTED_COLUMNS } = await import('../src/vault-rotation.js');
         const carriedApart = ['identity_providers', 'sync_sources', 'team_settings'];
