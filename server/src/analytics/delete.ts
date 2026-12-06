@@ -23,7 +23,7 @@ export async function deleteAnalyticsData(): Promise<{ tables: number; rows: num
       const tables = analyticsTables();
       let rows = 0;
       for (const t of tables)
-        rows += db().run(t === 'zw_meta' ? `DELETE FROM ${quoteIdent(t)} WHERE name NOT LIKE 'migration/%'` : `DELETE FROM ${quoteIdent(t)}`).changes;
+        rows += db().run(t === 'zw_meta' ? `DELETE FROM ${quoteIdent(t)} WHERE lower(name) NOT LIKE 'migration/%'` : `DELETE FROM ${quoteIdent(t)}`).changes;
       clearProfile();
       // off by its own switch too (a module not offered may still be switched on): audited as module.disabled when it was on
       switchModule('analytics', false);
