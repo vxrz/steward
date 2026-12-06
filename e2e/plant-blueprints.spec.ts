@@ -135,6 +135,82 @@ test.describe('machine blueprints', () => {
       await api.post('/api/plant/bulk', { data: { kind: 'profile', action: 'remove', items: [{ id: profile }], cascade: true } });
     }
   });
+  test('mapped data points stay readable: each fits its text, and wrapped ones do not overlap', async ({ page, apiAs }, info) => {
+    const api = await apiAs('admin');
+    const tag = `${info.project.name}-${Date.now()}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const profile = `e2e-bp-chips-${tag}`;
+    const blueprint = `e2e-bp-chips-${tag}`;
+    // long names in a narrow window: the chips wrap onto several lines
+    const points = ['spindle_motor_current_phase_a', 'spindle_motor_current_phase_b', 'spindle_motor_current_phase_c', 'spindle_motor_winding_temperature'];
+    expect((await api.put('/api/settings/plant', { data: { enabled: true, enterprise: 'Brightwater Components', labels: {}, fields: {} } })).ok()).toBe(true);
+    const made = await api.post('/api/plant/profiles', {
+      data: {
+        id: profile,
+        name: `E2E milling spindle ${tag}`,
+        manufacturer: 'Invented Controls AG',
+        interfaces: [
+          {
+            id: 'opc',
+            name: 'OPC UA server',
+            protocol: 'opc_ua',
+            groups: [{ name: 'Spindle', dataPoints: points.map((id) => ({ id, name: id.replaceAll('_', ' '), address: `ns=2;s=Spindle.${id}` })) }],
+          },
+        ],
+      },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    try {
+      const bp = await api.post('/api/plant/blueprints', {
+        data: {
+          id: blueprint,
+          name: uniq('E2E spindle blueprint'),
+          signals: [{ id: 'spindle', name: 'Spindle motor current', meaning: 'How hard the spindle works', importance: 'must' }],
+        },
+      });
+      expect(bp.ok(), await bp.text()).toBe(true);
+      expect((await api.put(`/api/plant/profiles/${profile}/blueprints/${blueprint}`)).ok()).toBe(true);
+      const mapped = await api.put(`/api/plant/profiles/${profile}/blueprints/${blueprint}/signals/spindle/mapping`, { data: { dataPoints: points } });
+      expect(mapped.ok(), await mapped.text()).toBe(true);
+
+      await page.setViewportSize({ width: 760, height: 900 });
+      await page.goto(`/plant/profiles/${profile}`);
+      await page.getByTestId('section-blueprints-toggle').click();
+      const chips = page.getByTestId(`coverage-signal-${blueprint}-spindle`).locator('[data-testid^="point-chip-"]');
+      await expect(chips).toHaveCount(points.length);
+      const boxes = await chips.evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          const label = el.querySelector<HTMLElement>('.mantine-Badge-label');
+          const l = label?.getBoundingClientRect();
+          return {
+            left: r.left,
+            right: r.right,
+            top: r.top,
+            bottom: r.bottom,
+            // the text is cut off: the label sticks out of its chip, or needs more room than it has
+            cut:
+              !label ||
+              !l ||
+              l.top < r.top - 0.5 ||
+              l.bottom > r.bottom + 0.5 ||
+              el.scrollHeight > el.clientHeight + 1 ||
+              label.scrollHeight > label.clientHeight + 1 ||
+              label.scrollWidth > label.clientWidth + 1,
+          };
+        }),
+      );
+      expect(boxes.map((b) => b.cut)).toEqual(points.map(() => false));
+      for (const [i, a] of boxes.entries())
+        for (const b of boxes.slice(i + 1)) expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+      // more than one line: the case that overlapped
+      expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBeGreaterThan(1);
+    } finally {
+      await api.delete(`/api/plant/profiles/${profile}/blueprints/${blueprint}`);
+      await api.delete(`/api/plant/blueprints/${blueprint}`);
+      await api.post('/api/plant/bulk', { data: { kind: 'profile', action: 'remove', items: [{ id: profile }], cascade: true } });
+    }
+  });
+
   test('the site matrix shows each asset with how its blueprint signals stand', async ({ page, apiAs }, info) => {
     const api = await apiAs('admin');
     const tag = `${info.project.name}-${Date.now()}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
