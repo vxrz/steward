@@ -38,7 +38,7 @@ Steward has no usage analytics. [ARCHITECTURE.md](../ARCHITECTURE.md) says nothi
 - **Registry entry.** Usage analytics is the module `analytics` in the registry ([ADR 0016](0016-module-registry.md)): `shared/src/modules.ts`, `defaultOn: false` like the data products ([ADR 0036](0036-data-products-module.md)). Its route prefix is `/api/analytics`, its page `/system/analytics`, and its job is `analytics`. It is not restrictable to selected users (`access: { restrictable: false }`, [ADR 0034](0034-module-access.md)): only administrators and auditors reach it anyway.
 - **Switched off**, it behaves like any module switched off:
   - its routes answer `404 MODULE_OFF`;
-  - its job does nothing;
+  - its job only cleans up: day close and retention keep running (see _Storage, jobs and data lifecycle_);
   - no event is recorded;
   - the web app leaves it out (`capabilities.modules`).
 - **Switching** goes through `PUT /api/settings/modules/:id`: an administrator, a step-up (`changeModules`), control point `modules.switch`, audited as `module.enabled` / `module.disabled`. Auditors, and through them a works council, see who turned it on and when.
@@ -57,7 +57,7 @@ Steward has no usage analytics. [ARCHITECTURE.md](../ARCHITECTURE.md) says nothi
   - Fastify cannot add routes after start-up, so the routes always exist. The module hook answers `404 MODULE_OFF` while the module is off.
   - Each route declares its access (see below) and forwards the request to Zählwerk's framework-independent handler (`zw.handler(Request)`).
   - The Fastify plugin `zaehlwerk/fastify` is not used, so every route stays under Steward's access rules and the route matrix.
-- **Lifecycle.** The Zählwerk instance is created when the module is switched on, and at boot while it is on: that runs Zählwerk's own migrator. It is closed when the module is switched off. No restart is needed.
+- **Lifecycle.** The Zählwerk instance is created when the module is first switched on (which runs Zählwerk's own migrator), and at boot whenever a profile is stored. It stays open while the module is off, so stored data keeps being cleaned up; switching off only stops recording and answering. It is closed when the analytics data is deleted. No restart is needed.
 - **Web app.** It has no dependency on Zählwerk.
 - **Release.** Steward is public: its CI and users install from the npm registry. Zählwerk must therefore be public and released on npm before Steward depends on it. Steward's 14-day rule (AGENTS.md) applies to that release, and to every update through Dependabot's cooldown.
 
@@ -75,11 +75,12 @@ Steward has no usage analytics. [ARCHITECTURE.md](../ARCHITECTURE.md) says nothi
   - The choice is stored in the internal setting `analytics.settings` and audited as `analytics.profile_chosen`, with `entityType: 'module'` and `entityId: 'analytics'`.
 - **Operator pin.** `SM_ANALYTICS_PROFILE` (`internal-betrvg` | `product`, default unset) fixes the profile, and the UI then offers no choice. An operator whose works agreement requires `internal-betrvg` sets it.
   - **Pin, nothing stored yet:** the first switch-on stores the pinned profile.
-  - **Pin differs from the stored profile:** Steward does not start the module. It is not offered, Settings → Modules gives the reason, and nothing is recorded until an administrator deletes the analytics data.
+  - **Pin differs from the stored profile:** Steward does not start the module. It is not offered, Settings → Modules gives the reason, and nothing is recorded until an administrator deletes the analytics data. Clean-up of the data already stored continues under the stored profile.
 
     This also covers an operator pinning `internal-betrvg` after an administrator chose `product`. Collection never silently continues under a profile the operator has ruled out.
 
   - **Pin removed later:** the stored profile stays.
+
 - **Changing it** is only possible through **Delete analytics data**, below. That empties Zählwerk's tables and clears the stored profile, so data collected under one profile is never read or kept under another. A later Zählwerk release that defines how a profile change treats stored data can lift this.
 - **Settings.** Steward passes the profile and nothing that weakens it; Zählwerk refuses weakening configuration at start-up.
 
@@ -134,12 +135,13 @@ Nothing team-scoped and nothing personal is recorded: no process, platform, team
 - **Migration packages.** `server/src/migration/tables.ts` gets a prefix class (`zw_`, not moved: the aggregates belong to the instance), and `migration-tables.test.ts` is adapted. Migration packages therefore carry no analytics data. Backups and restores are database snapshots and include the tables like any others; a restore brings back the aggregates of that time.
 - **Jobs.** Rollup, day close and retention run as one Steward job, `analytics` (`jobs: 'manual'` in Zählwerk, `runJobs()` called from the job's `run(signal)`). It appears in System status.
   - The feature manifest registers it at boot even when the package is missing; it then returns at once.
-  - With the module off, it does nothing, so stored aggregates neither grow nor expire.
+  - **Collection stops, clean-up does not.** The job runs whenever a profile is stored, whether the module is on or off, `SM_ANALYTICS` is `off`, or the operator pin differs. It always uses the stored profile, the one the data was collected under. So raw events and day salts are still deleted at day close, and aggregates still expire at the end of their retention.
+  - **Package removed while data is stored:** nothing can run day close or retention. Settings → Modules and the start-up log say so and point to _Delete analytics data_, which needs no Zählwerk code.
   - [ADR 0002](0002-single-active-instance-with-lease-lock.md) keeps one active instance, so the job needs no lease of its own.
 - **Delete analytics data.** `DELETE /api/settings/analytics/data`.
   - **Access:** `ACCESS.adminSession` with a step-up (action `deleteAnalyticsData`), under a new control point `analytics.delete` in `shared/src/assurance.ts` and its English and German texts. It is audited with `audit({ action: 'analytics.data_deleted', entityType: 'module', entityId: 'analytics' })`.
   - **Effect:** in one `db().tx`, it empties every `zw_` table, clears the stored profile and switches the module off (audited as `module.disabled` as well). The next switch-on therefore asks for a profile again, and a module that is on never lacks a stored profile.
-  - **When it works:** it sits under settings, not under the module's prefix, so it also works while the module is off or not offered. Where the tables do not exist, it only clears the profile.
+  - **When it works:** it sits under settings, not under the module's prefix, so it also works while the module is off or not offered. It finds the tables by their `zw_` prefix in the database's own catalogue, so it also works without the package. Where no such table exists, it only clears the profile.
   - **Use:** it is the way to remove the data for good, and to change the profile.
 
 ## Consequences
@@ -155,6 +157,7 @@ Nothing team-scoped and nothing personal is recorded: no process, platform, team
 - **Only data recorded after switch-on,** and numbers below k stay hidden by design. Small teams see little.
 - **No works-agreement check:** Steward cannot verify that an agreement exists. It says one may be needed, audits the switch, and lets the operator forbid the module (`SM_ANALYTICS=off`) or pin the profile (`SM_ANALYTICS_PROFILE`).
 - **Changing the profile deletes the collected data.**
+- **Clean-up depends on the package:** removing `zaehlwerk` while data is stored stops day close and retention until it is reinstalled or the data is deleted. Steward warns about it.
 
 **Revisit when:**
 
