@@ -44,7 +44,7 @@ import { ANY, INPUT, inputSources, runSources } from '../ai/provenance.js';
 import { logger } from '../log.js';
 import { withSpan } from '../telemetry.js';
 import { forecastTo } from '@sm/shared';
-import { emit } from '../events.js';
+import { emit, type RunVia } from '../events.js';
 import { isInternalError, isUnexpected, reportError } from '../errorReporting.js';
 import { systemsForProcess } from '../catalogue/systems.js';
 import { modeOf, modeOfRow, type DebugNodeSeed, type RunEngine, type RunSignal, type RunState, type SignalResult, type StartCommand } from './engine.js';
@@ -76,6 +76,8 @@ class RunContext implements StepContext {
   debugNode?: DebugNodeSeed;
   /** Step-through debug run: the pause gate */
   gate?: DebugGate;
+  /** How the start came in (usage analytics): only on the run.started event, never stored or hashed */
+  via?: RunVia;
   /** Written to the audit log: false for an offline single-node run, which touches nothing (like the expression assistant) */
   audited = true;
   /** Why the run was cancelled, and by whom (the run.cancelled entry says so) */
@@ -387,6 +389,9 @@ export function activeRunIds(): string[] {
 // Concurrency limit (SM_MAX_CONCURRENT_RUNS) and shutdown
 // ---------------------------------------------------------------------------
 
+/** The `via` of queued runs, until they start (memory only: a queued run restored after a restart has none) */
+const queuedVia = new Map<string, RunVia>();
+
 /** Queued runs in order of arrival (status 'queued' in the database; recovery reloads them by started_at). */
 const runQueue: string[] = [];
 /** Queued runs being started (their bindings are resolved): they hold a slot already. */
@@ -420,6 +425,9 @@ function pumpQueue(): void {
 }
 
 async function startQueued(runId: string): Promise<void> {
+  // first, so no early return leaves the entry behind
+  const via = queuedVia.get(runId);
+  queuedVia.delete(runId);
   const r = db().get<store.RunRow & { sealed_inputs?: string | null }>('SELECT * FROM runs WHERE id = ?', runId);
   if (!r || r.status !== 'queued' || active.has(runId)) return;
   try {
@@ -446,7 +454,7 @@ async function startQueued(runId: string): Promise<void> {
         store.emptyStats(),
         undefined,
         !!r.recorded,
-        r.debug ? { debug: { spec: parseJson<DebugSpec>(r.debug, { kind: 'step' }) } } : {},
+        { ...(r.debug ? { debug: { spec: parseJson<DebugSpec>(r.debug, { kind: 'step' }) } } : {}), via },
       ),
     );
   } catch (e) {
@@ -690,6 +698,8 @@ async function startRunInner(
     debug?: DebugStart;
     /** Internal: the person whose single-node run slot this run holds until it ends */
     nodeActor?: string | null;
+    /** How the start came in (ui, api, mcp): passed to the run.started event only */
+    via?: RunVia;
   } = {},
 ): Promise<string> {
   if (!accepting && opts.trigger !== 'subprocess') throw new HttpError(503, 'Steward is shutting down: no new runs start now', 'SHUTTING_DOWN');
@@ -810,6 +820,7 @@ async function startRunInner(
   });
   if (approval) startApprovalCreated(approvalTaskId!, runId, proc.id, def.name, approval, actor, !!req.dryRun);
   if (queued) {
+    if (opts.via) queuedVia.set(runId, opts.via);
     runQueue.push(runId);
     store.addLog(
       runId,
@@ -821,7 +832,12 @@ async function startRunInner(
     pumpQueue();
     return runId;
   }
-  launch(runId, def, inputs, bindings, !!req.dryRun, actor, startedAt, store.emptyStats(), undefined, recorded, { debug, audited, nodeActor: opts.nodeActor });
+  launch(runId, def, inputs, bindings, !!req.dryRun, actor, startedAt, store.emptyStats(), undefined, recorded, {
+    debug,
+    audited,
+    nodeActor: opts.nodeActor,
+    via: opts.via,
+  });
   return runId;
 }
 
@@ -865,13 +881,14 @@ function launch(
   stats: RunStats,
   resumedBy?: string,
   recorded = false,
-  extra: { debug?: DebugStart; audited?: boolean; nodeActor?: string | null } = {},
+  extra: { debug?: DebugStart; audited?: boolean; nodeActor?: string | null; via?: RunVia } = {},
 ): void {
   const ctx = new RunContext(runId, def, inputs, bindings, dryRun || recorded, actor, startedAt, stats);
   ctx.recorded = recorded;
   ctx.redactor.add(...secretValuesOf(def.inputs, inputs));
   ctx.resumedBy = resumedBy;
   ctx.audited = extra.audited ?? true;
+  ctx.via = extra.via;
   if (extra.debug) {
     ctx.debug = { ...extra.debug.spec };
     if (extra.debug.spec.kind === 'node') {
@@ -948,6 +965,7 @@ export async function cancelRun(runId: string, actor = currentActor(), reason = 
   }
   const queuedAt = runQueue.indexOf(runId);
   if (queuedAt >= 0) runQueue.splice(queuedAt, 1);
+  queuedVia.delete(runId);
   // sub-process runs started by this run are cancelled with it
   for (const child of store.unfinishedChildRuns(runId)) {
     await cancelRun(child, actor, `Parent run ${runId} was cancelled: ${why}`).catch((e) =>
@@ -1136,7 +1154,13 @@ async function execute(ctx: RunContext): Promise<void> {
   const t0 = Date.now();
   log.info({ trigger: run.trigger, actor: ctx.actor, dryRun: ctx.dryRun, resumed: ctx.journal.size > 0, debug: ctx.debug?.kind }, 'run started');
   const evBase = { runId: ctx.runId, processId: run.process_id, processName: ctx.def.name, actor: ctx.actor, trigger: run.trigger, dryRun: ctx.dryRun };
-  emit('run.started', { ...evBase, mode: ctxMode(ctx), debug: debugEvent(ctx) });
+  emit('run.started', {
+    ...evBase,
+    mode: ctxMode(ctx),
+    debug: debugEvent(ctx),
+    ...(ctx.via ? { via: ctx.via } : {}),
+    ...(ctx.resumedBy !== undefined || ctx.journal.size > 0 ? { resumed: true } : {}),
+  });
   try {
     await withSpan(
       `run ${ctx.def.name}`,
@@ -2119,6 +2143,7 @@ export const builtinEngine: RunEngine = {
         webhook: cmd.origin.webhook,
         parent: cmd.origin.parent,
         actor: cmd.actor,
+        ...(cmd.via ? { via: cmd.via } : {}),
         ...(cmd.debug ? { debug: { spec: cmd.debug, seed: cmd.debugSeed } } : {}),
       },
     );

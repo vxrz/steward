@@ -748,6 +748,7 @@ async function execute(r: Row): Promise<{ status?: number; body?: unknown; runId
           mode: r.dry_run ? 'dry' : 'live',
           actor: r.requested_by,
           origin: { trigger: 'manual' },
+          via: 'mcp',
         });
         return { runId };
       }

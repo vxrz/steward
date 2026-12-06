@@ -5,6 +5,7 @@ import { moduleOff } from '../modules/registry.js';
 import { cleanupBlocked, loadZaehlwerk, storedProfile } from './state.js';
 import { analyticsInstance, closeAnalytics, openAnalytics } from './instance.js';
 import { deleteAnalyticsData } from './delete.js';
+import { initRunAnalytics } from './runs.js';
 
 /**
  * Usage analytics (ADR 0043), mounted under /api. Steward's own routes, each with its access, forward to Zählwerk's
@@ -38,6 +39,8 @@ async function forward(req: FastifyRequest, reply: FastifyReply): Promise<Fastif
 }
 
 export async function analyticsRoutes(app: FastifyInstance): Promise<void> {
+  // run starts are recorded from the engine's events (a no-op while the module is off)
+  initRunAnalytics();
   // the probe for the optional package; with a profile stored, the instance is opened so clean-up and answers work
   if ((await loadZaehlwerk()) && storedProfile())
     await openAnalytics(storedProfile()!).catch((err: unknown) => logger.error({ err }, 'usage analytics could not start'));

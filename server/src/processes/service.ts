@@ -13,6 +13,7 @@ import {
 } from '@sm/shared';
 import { db } from '../db.js';
 import { audit } from '../audit.js';
+import { trackSetupStep } from '../analytics/track.js';
 import { config } from '../config.js';
 import { currentActor, currentUser } from '../auth/context.js';
 import { logger } from '../log.js';
@@ -211,6 +212,7 @@ export function createProcess(def: unknown, opts: { id?: string; comment?: strin
       details: { version: 1, hash, comment: opts.comment },
     });
   });
+  trackSetupStep('setup.first_process', 'processes');
   return getProcess(id);
 }
 

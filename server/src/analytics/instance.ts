@@ -6,6 +6,7 @@ import { logger } from '../log.js';
 import { currentUser } from '../auth/context.js';
 import { HttpError } from '../util.js';
 import { loadZaehlwerk } from './state.js';
+import { ANALYTICS_EVENTS, ANALYTICS_PROPS } from './vocabulary.js';
 
 /**
  * The Zählwerk instance of usage analytics (ADR 0043). Created at the first switch-on – which runs Zählwerk's own
@@ -113,6 +114,9 @@ async function openNow(profile: AnalyticsProfile): Promise<Zaehlwerk> {
     database: db().dialect === 'postgres' ? { sync: executor, dialect: 'postgres' } : { sync: executor },
     jobs: 'manual',
     accessLog: true,
+    // the vocabulary of what is recorded (track.ts): any other event or property is dropped by Zählwerk
+    events: ANALYTICS_EVENTS,
+    props: ANALYTICS_PROPS,
     authorize: (_request, action) => authorizeAnalytics(action),
     onAccess: auditQuery,
     onWarning: (w) => logger.warn({ code: w.code, err: w.error }, `usage analytics: ${w.message}`),

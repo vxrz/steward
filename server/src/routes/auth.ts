@@ -23,6 +23,7 @@ import { resolveLocale, t as serverT } from '../i18n/index.js';
 import { HttpError } from '../util.js';
 import { browserAvailable } from '../engine/browser.js';
 import { startUnlocked, stopUnlocked } from '../bootstrap.js';
+import { trackSetupStep } from '../analytics/track.js';
 import { seedExamplesSource } from '../sync/service.js';
 import { currentUser, runAs, type AuthUser } from '../auth/context.js';
 import * as users from '../auth/users.js';
@@ -97,6 +98,8 @@ async function onUnlocked(): Promise<void> {
   sso.sealProviderConfigs();
   // Steward's example library as a disabled Git sync source, once per installation
   seedExamplesSource();
+  // usage analytics: the vault was unlocked at least once (recorded once, a no-op while the module is off)
+  trackSetupStep('setup.vault_unlocked');
   // recovery, scheduler, monitors and the other services that need the vault (bootstrap.ts: the start and stop order)
   await startUnlocked();
 }

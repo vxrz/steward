@@ -13,7 +13,10 @@
  * `mode` and `debug`), `step.finished`, `task.created`, `task.verification_needed` and `task.returned`.
  */
 import type { DebugManualAnswer, DebugPause, DebugSignal, DebugSpec, FlowNode, RunMode, RunStatus, TaskDecision } from '@sm/shared';
+import type { RunVia } from '../events.js';
 import type { ManualCompletionInput } from './manual.js';
+
+export type { RunVia };
 
 export type { DebugPause, DebugSignal, DebugSpec, RunMode };
 
@@ -42,6 +45,8 @@ export interface StartCommand {
   /** Whose rights the run carries */
   actor: string;
   origin: RunOrigin;
+  /** How the start came in (ui, api, mcp), for usage analytics: only passed on to the `run.started` event, never stored or hashed */
+  via?: RunVia;
   /** A debug run (ADR 0010); only the built-in engine accepts it, never with mode `live` */
   debug?: DebugSpec;
   /** A single-node debug run: what it brings besides its record (never stored as such) */
