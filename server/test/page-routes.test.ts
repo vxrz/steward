@@ -19,30 +19,52 @@ interface AppRoute {
   module?: string;
 }
 
-/** Every `<Route path="…">` with a literal path: whether it only redirects, and the module that gates it. */
-function appRoutes(): AppRoute[] {
+/**
+ * Every `<Route>` of App.tsx with a path: whether it only redirects, and the module that gates it. A path the test cannot
+ * read (a variable, a template with parts, a relative nested route) or a `ModuleGate` it cannot read would leave a page out
+ * of PAGE_ROUTES without anything failing, so those are reported in `unreadable` – except the path of a redirect, which is
+ * never a page.
+ */
+function appRoutes(): { routes: AppRoute[]; unreadable: string[] } {
   const source = ts.createSourceFile(APP, fs.readFileSync(APP, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const out: AppRoute[] = [];
+  const unreadable: string[] = [];
   const attr = (el: ts.JsxOpeningLikeElement, name: string) =>
     el.attributes.properties.find((p): p is ts.JsxAttribute => ts.isJsxAttribute(p) && p.name.getText() === name);
+  const where = (n: ts.Node) => `App.tsx:${source.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
   const visit = (node: ts.Node): void => {
     if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText() === 'Route') {
-      const p = attr(node, 'path')?.initializer;
-      if (p && ts.isStringLiteral(p)) {
-        const element = attr(node, 'element')?.initializer;
-        const text = element?.getText() ?? '';
-        const gate = /<ModuleGate\s+module="(\w+)"/.exec(text);
-        out.push({ path: p.text, redirect: /^\{\s*<Navigate\b/.test(text), module: gate?.[1] });
+      const pathAttr = attr(node, 'path');
+      const element = attr(node, 'element')?.initializer;
+      const text = element?.getText() ?? '';
+      const redirect = /^\{\s*<Navigate\b/.test(text);
+      if (pathAttr) {
+        const init = pathAttr.initializer;
+        // path="/x" or path={'/x'} / path={`/x`} without parts
+        const expr = init && ts.isJsxExpression(init) ? init.expression : init;
+        if (expr && (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr))) {
+          const gates = [...text.matchAll(/<ModuleGate\b([^>]*)>/g)];
+          for (const g of gates) if (!/^\s+module="\w+"\s*$/.test(g[1]!)) unreadable.push(`${where(node)}: ModuleGate not written as module="…" (${g[0]})`);
+          out.push({ path: expr.text, redirect, module: /<ModuleGate\s+module="(\w+)"/.exec(text)?.[1] });
+        } else if (!redirect) {
+          unreadable.push(`${where(node)}: Route path is not a string literal (${init?.getText()})`);
+        }
+      } else if (!attr(node, 'index')) {
+        unreadable.push(`${where(node)}: Route without a path`);
       }
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return out;
+  return { routes: out, unreadable };
 }
 
 describe('the page routes of usage analytics', () => {
-  const routes = appRoutes();
+  const { routes, unreadable } = appRoutes();
+
+  it('are readable: every Route has a string-literal path, every ModuleGate a literal module', () => {
+    expect(unreadable, 'routes of App.tsx this test cannot read – write them as path="/x" (or a redirect)').toEqual([]);
+  });
 
   it('are the route table of web/src/App.tsx: neither a page missing nor one that is gone', () => {
     expect(routes.length).toBeGreaterThan(100);
