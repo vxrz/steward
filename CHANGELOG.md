@@ -10,6 +10,10 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 - **Machine blueprints**: the data points mapped to a signal were cut off at the bottom and overlapped when they wrapped, the Signal column was too narrow and the Actions column header was cut off. The data points now fit their text and wrap, long names break instead of being squeezed, and the column header of the actions is hidden visually but still read by screen readers.
 
+### Security
+
+- **Advisories in dependencies fixed** ([docs/ci/SECURITY-PIPELINE.md](docs/ci/SECURITY-PIPELINE.md#security-overrides)): `cross-spawn` 7.0.6 → 7.1.2 ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh), [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f): command and argument injection on Windows; used only by development tools) and `minimatch` 11.0.8 → 11.0.10 ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w), low: a prototype key in the shared matcher cache), the latter through the `overrides` in `package.json`. Both releases are younger than two weeks; the maintainer decided to take them early. The accepted `cross-spawn` advisory is no longer ignored.
+
 ## [0.32.1] - 2026-12-03
 
 Steward 0.32.1 fixes AWS roles: with _Assume role_ set, the connection test and every read failed with "AssumeRole … failed with HTTP 200", although AWS had granted the role. Backups and exports to an S3 bucket with default Object Lock retention work: S3 refused their uploads without a checksum. The restore test downloads a large backup in parts: a 14 GB backup ran into the request timeout. It updates `ws`, `minimatch` and `glob` for new advisories and adds the upgrade fixture of 0.32.0. No database migrations.

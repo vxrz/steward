@@ -1,7 +1,2 @@
 # OSV-Scanner configuration (see docs/ci/SECURITY-PIPELINE.md).
 # Every ignore needs a reason and an expiry date; after that date the finding fails CI again.
-
-[[IgnoredVulns]]
-id = "GHSA-ghv9-86vm-4v8m"
-ignoreUntil = 2026-12-12
-reason = "cross-spawn 7.0.6 (dev only: cross-env and ESLint): command injection on Windows when spawning batch files. Not shipped in the image or the release files; the dev tools run on Linux in CI and spawn no batch files with outside input. The fix, 7.1.0, was published 2026-11-28 – too new for the two-week rule; update once it is old enough."
