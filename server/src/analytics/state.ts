@@ -89,11 +89,10 @@ const TABLE = /^zw_[a-z0-9_]+$/;
 /** Zählwerk's tables in this database (none before the first switch-on). */
 export function analyticsTables(): string[] {
   const d = db();
+  // every table, filtered here: the prefix is matched case-sensitively on both databases
   const rows =
     d.dialect === 'postgres'
-      ? d.all<{ name: string }>(
-          "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' AND table_name LIKE 'zw\\_%' ESCAPE '\\'",
-        )
-      : d.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'zw\\_%' ESCAPE '\\'");
+      ? d.all<{ name: string }>("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'")
+      : d.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'");
   return rows.map((r) => r.name).filter((n) => TABLE.test(n));
 }
