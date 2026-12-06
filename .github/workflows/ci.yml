@@ -187,6 +187,37 @@ jobs:
         working-directory: server
         run: npx vitest run --shard="$SHARD"
 
+  test-no-optional:
+    # ADR 0043: Steward installs, starts and passes its tests without its optional packages: npm ci --omit=optional,
+    # no browser; usage analytics is then not offered. Node 24, in 2 shards, without coverage
+    name: test (without optional packages, shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    env:
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies without the optional packages (install scripts off)
+        run: npm ci --ignore-scripts --omit=optional
+      - name: Install scripts – only the reviewed ones (package.json "allowScripts")
+        run: node scripts/install-scripts.mjs --check --run
+      - name: Zählwerk is missing
+        # Playwright stays: the end-to-end tests' @playwright/test needs it (a development dependency); no browser is installed
+        run: '! node -e "require.resolve(''zaehlwerk'', { paths: [''server''] })" 2>/dev/null'
+      - name: Tests
+        working-directory: server
+        run: npx vitest run --shard="$SHARD"
+
   coverage:
     # The coverage of the Node 24 shards, merged: summary in the job summary, HTML report as the artifact
     # "server-coverage", and a failure below the minimums in server/vitest.config.ts (docs/TESTING.md#coverage)
@@ -277,12 +308,12 @@ jobs:
   # needs succeeded – a failed, cancelled or skipped job fails it.
   build-test-node24:
     name: build-test (Node 24)
-    needs: [build-node24, test-node24, coverage]
+    needs: [build-node24, test-node24, coverage, test-no-optional]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Build, tests and coverage succeeded
+      - name: Build, tests (also without the optional packages) and coverage succeeded
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
