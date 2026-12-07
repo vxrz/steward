@@ -109,7 +109,7 @@ test.describe('usage analytics page (own server)', () => {
     await expect(dialog.getByTestId('analytics-switch-docs')).toHaveAttribute('href', /docs\/MODULES\.md#usage-analytics$/);
     // the generated works-agreement annex of the chosen profile, in the language of the UI, in a new tab
     const annex = dialog.getByTestId('analytics-switch-annex');
-    await expect(annex).toHaveAttribute('href', /\/blob\/(HEAD|v\d+\.\d+\.\d+)\/docs\/analytics-annex\/product\.en\.md$/);
+    await expect(annex).toHaveAttribute('href', /\/blob\/(HEAD|[0-9a-f]{7,40})\/docs\/analytics-annex\/product\.en\.md$/);
     await expect(annex).toHaveAttribute('target', '_blank');
     await expect(annex).toHaveAttribute('rel', /noopener/);
     await expectAccessible(page, 'usage analytics switch dialog');
