@@ -27,6 +27,7 @@ import { UpdateNotice } from './components/UpdateNotice';
 import { currentLanguage, setLanguage } from './i18n';
 import { useAppName } from './theme';
 import { usePageTitle } from './pageTitle';
+import { usePageViews } from './usePageViews';
 import { withBase } from './basePath';
 import { ShellLayoutContext } from './layout';
 import { setRecentUser } from './components/page/recent';
@@ -264,7 +265,7 @@ export function App() {
           </Suspense>
         </MeContext.Provider>
       );
-    return <StatusViewerApp onSignOut={onSignOut} />;
+    return <StatusViewerApp onSignOut={onSignOut} caps={st.me.capabilities} />;
   }
   return (
     <MeContext.Provider value={st.me}>
@@ -283,6 +284,8 @@ function Shell({ status }: { status: AuthStatus }) {
   const navigate = useNavigate();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const caps = status.me!.capabilities;
+  // usage analytics (ADR 0043): the route template of each navigation, only while the module is on
+  usePageViews(caps);
   // a module-only user (0.23.0, ADR 0034; a plant viewer #218): their modules and the profile, nothing else (the server
   // refuses the rest) – the plant registry alone keeps its own routes
   const moduleOnly = moduleOnlyOf(caps);

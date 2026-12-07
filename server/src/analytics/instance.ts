@@ -1,4 +1,4 @@
-import type { AnalyticsProfile } from '@sm/shared';
+import { PAGE_ROUTES, type AnalyticsProfile } from '@sm/shared';
 import type { AccessEntry, Action, SyncExecutor, Zaehlwerk } from 'zaehlwerk';
 import { db, type Synchronous } from '../db.js';
 import { audit } from '../audit.js';
@@ -16,6 +16,15 @@ import { ANALYTICS_EVENTS, ANALYTICS_PROPS } from './vocabulary.js';
 
 /** Where Zählwerk's handler answers; Steward's own routes forward the full URL (routes.ts). */
 export const BASE_PATH = '/api/analytics';
+
+/**
+ * Page views per client address and minute (Zählwerk keeps the count in memory, per process, and never stores the
+ * address). Zählwerk's default is 60; an office behind one address (a NAT or proxy) navigates more than that, so it is
+ * 600. The limit stays one bucket per address: Steward leaves Zählwerk's trustProxy unset, so X-Forwarded-For is ignored
+ * (the address is Fastify's, handed over by routes.ts) and everyone behind one address shares the bucket. It guards
+ * against a flood from one client; the figures are not meant to be exact to the view.
+ */
+const COLLECT_RATE_LIMIT = 600;
 
 /** Zählwerk's synchronous executor over Steward's database: `?` placeholders on both dialects (db.ts translates). */
 const executor: SyncExecutor = {
@@ -113,6 +122,10 @@ async function openNow(profile: AnalyticsProfile): Promise<Zaehlwerk> {
     basePath: BASE_PATH,
     database: db().dialect === 'postgres' ? { sync: executor, dialect: 'postgres' } : { sync: executor },
     jobs: 'manual',
+    // page views arrive from the web app's beacon only (POST /api/analytics/collect, routes.ts); Steward's own routes
+    // are never recorded as views. Only the route templates of the web app are accepted: no address, name or id.
+    views: 'none',
+    collector: { routes: PAGE_ROUTES, rateLimit: COLLECT_RATE_LIMIT },
     accessLog: true,
     // the vocabulary of what is recorded (track.ts): any other event or property is dropped by Zählwerk
     events: ANALYTICS_EVENTS,

@@ -12,6 +12,8 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 - **Usage analytics records run starts and set-up steps** ([ADR 0043](docs/adr/0043-optional-usage-analytics.md)): while the module is on, a live run start is recorded as `process.run_started` with its trigger and how it was started (`ui`, `api` or `mcp`); debug, test and dry runs and runs that resume are not. The four set-up steps – vault unlocked, single sign-on configured, first platform and first process – are recorded once each. No process, platform or user name leaves; switched off, nothing is recorded.
 
+- **Usage analytics: page views** ([docs/MODULES.md](docs/MODULES.md#usage-analytics)): while the module is on, the web app reports each navigation to the collector with the route template of the page (`/runs/:id`, never an address, a team or a user name), and nothing for a page of a module that is off or not yours. With the module off it makes no request. `POST /api/analytics/collect` takes it from any signed-in session and answers `404 MODULE_OFF` while the module is off.
+
 ### Fixed
 
 - **Machine blueprints**: the data points mapped to a signal were cut off at the bottom and overlapped when they wrapped, the Signal column was too narrow and the Actions column header was cut off. The data points now fit their text and wrap, long names break instead of being squeezed, and the column header of the actions is hidden visually but still read by screen readers.
