@@ -139,6 +139,19 @@ const validSignOff = (rows: readonly SignOffRow[], day: string): SignOffRow | un
     .sort((a, b) => (a.valid_from === b.valid_from ? (a.signed_at < b.signed_at ? 1 : -1) : a.valid_from < b.valid_from ? 1 : -1))[0];
 
 /**
+ * The day a sign-off is valid from (server days, UTC): the day it was approved, not before the version was saved and not
+ * after the day it is recorded. A decision date is the recorder's own day and can be one day ahead of the server's
+ * (decisions.ts latestDayAnywhere): an approval recorded now is valid now – "valid today" never waits for the server's
+ * midnight.
+ */
+export function signOffValidFrom(decidedOn: string, savedAt: string, recordedAt: string): string {
+  const saved = savedAt.slice(0, 10);
+  const recorded = recordedAt.slice(0, 10);
+  const from = decidedOn > saved ? decidedOn : saved;
+  return from > recorded ? recorded : from;
+}
+
+/**
  * Who records the approval of a product's semantic model (0.25.1, ADR 0038 part 5): its IT maintainers – who may change
  * the product – and administrators. The approval itself was given elsewhere, by the contacts it names.
  */
@@ -287,8 +300,8 @@ export function saveSemanticVersion(
 /**
  * POST /api/data-products/:id/semantic-model/versions/:n/sign-off (session only): the documented approval of the version
  * shown (its SHA-256 must match, so the approved text stays provable) – who approved it elsewhere, when, the evidence –
- * recorded by an IT maintainer. Valid from the day it was approved (not before the version was saved) until a later
- * approval supersedes it. Once per version; no revoke.
+ * recorded by an IT maintainer. Valid from the day it was approved (not before the version was saved, not after the day
+ * it is recorded: signOffValidFrom) until a later approval supersedes it. Once per version; no revoke.
  */
 export function signOffSemanticVersion(productId: string, n: number, body: unknown): DataSemanticModelView {
   const u = me();
@@ -300,7 +313,7 @@ export function signOffSemanticVersion(productId: string, n: number, body: unkno
   if (input.sha256 !== r.sha256) throw signOffInvalid('The version is not the one you read – read it again', 'changed');
   const decision = documentDecision(input.decision, u);
   const at = nowIso();
-  const validFrom = decision.decidedOn > r.created_at.slice(0, 10) ? decision.decidedOn : r.created_at.slice(0, 10);
+  const validFrom = signOffValidFrom(decision.decidedOn, r.created_at, at);
   db().tx(() => {
     db().run(
       'INSERT INTO dp_semantic_signoffs (id, product_id, version_id, version, sha256, valid_from, note, signed_by, signed_at, decision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',

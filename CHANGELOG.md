@@ -18,6 +18,8 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Documented decisions east of UTC** ([docs/DATA-PRODUCTS.md](docs/DATA-PRODUCTS.md)): between local midnight and midnight UTC – 23:00 to 00:00 UTC in Berlin in winter – the documented access of a registration, a port access review, an endorsement and the approval of a semantic model version could not be saved with the form's date, today in the browser: the server compared it with its own day (UTC) and answered that the date is in the future. The server now refuses a decision date only when that day has begun nowhere yet (later than today at UTC+14). An approval of a semantic model version is valid from the day it was approved, but no later than the day it is recorded on the server, so an approval recorded then is valid today at once; the decision keeps the date as entered.
+
 - **Machine blueprints**: the data points mapped to a signal were cut off at the bottom and overlapped when they wrapped, the Signal column was too narrow and the Actions column header was cut off. The data points now fit their text and wrap, long names break instead of being squeezed, and the column header of the actions is hidden visually but still read by screen readers.
 
 ### Security
