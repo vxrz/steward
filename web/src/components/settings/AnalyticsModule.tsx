@@ -132,13 +132,14 @@ export function AnalyticsSwitchModal({ m, onCancel, onConfirm }: { m: ModuleStat
         <ProfileTable profile={shown} />
         <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={16} aria-hidden />}>
           <Text size="sm">{t('analytics.switch.worksCouncil')}</Text>
-          <Anchor size="sm" href={WORKS_COUNCIL_DOCS} target="_blank" rel="noopener" data-testid="analytics-switch-docs">
-            {t('analytics.switch.docs')}
-          </Anchor>
-          <br />
-          <Anchor size="sm" href={annexUrl(shown, currentLanguage())} target="_blank" rel="noopener" data-testid="analytics-switch-annex">
-            {t('analytics.switch.annex', { profile: shown })}
-          </Anchor>
+          <Stack gap={4} align="flex-start">
+            <Anchor size="sm" href={WORKS_COUNCIL_DOCS} target="_blank" rel="noopener" data-testid="analytics-switch-docs">
+              {t('analytics.switch.docs')}
+            </Anchor>
+            <Anchor size="sm" href={annexUrl(shown, currentLanguage())} target="_blank" rel="noopener" data-testid="analytics-switch-annex">
+              {t('analytics.switch.annex', { profile: shown })}
+            </Anchor>
+          </Stack>
         </Alert>
         <Group justify="flex-end">
           <Button variant="default" onClick={onCancel}>

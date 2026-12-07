@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { PAGE_ROUTES, type AnalyticsProfile } from '@sm/shared';
-import type { AccessEntry, Action, SyncExecutor, Zaehlwerk } from 'zaehlwerk';
+import type { AccessEntry, Action, SyncExecutor, Zaehlwerk, ZaehlwerkConfig } from 'zaehlwerk';
 import { db, type Synchronous } from '../db.js';
 import { audit } from '../audit.js';
 import { logger } from '../log.js';
@@ -144,7 +144,7 @@ export function zaehlwerkOptions(profile: AnalyticsProfile) {
     authorize: (_request: unknown, action: Action) => authorizeAnalytics(action),
     onAccess: auditQuery,
     onWarning: (w: { code: string; message: string; error?: unknown }) => logger.warn({ code: w.code, err: w.error }, `usage analytics: ${w.message}`),
-  } as const;
+  } as const satisfies Omit<ZaehlwerkConfig, 'database'>;
 }
 
 /**
