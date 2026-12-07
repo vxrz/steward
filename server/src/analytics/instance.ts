@@ -21,7 +21,7 @@ export const BASE_PATH = '/api/analytics';
 /**
  * Page views per signed-in session and minute: 60, Zählwerk's default for one client. The limit is keyed by the
  * session (rateLimitKey), so people behind one address (an office NAT or proxy) do not share a bucket. The key is a
- * reference derived from the session id (sessionRef), never the id, the cookie or the user id; Zählwerk holds it in
+ * hash of the session id (itself a hash of the cookie), never the id, the cookie or the user id; Zählwerk holds it in
  * memory only. Behind a shared address the whole office still has a bucket of its own: 600 views per address and minute
  * (rateLimitPerAddress). Steward leaves Zählwerk's trustProxy unset, so X-Forwarded-For is ignored (the address is
  * Fastify's, handed over by routes.ts). The limits guard against a flood from one client; the figures are not meant to
