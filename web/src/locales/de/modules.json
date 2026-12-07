@@ -293,6 +293,7 @@
       "pinned": "Der Betrieb hat das Profil {{profile}} festgelegt (SM_ANALYTICS_PROFILE).",
       "worksCouncil": "Die Auswertung, wie Beschäftigte ein Werkzeug nutzen, kann der Mitbestimmung des Betriebsrats unterliegen (in Deutschland § 87 Abs. 1 Nr. 6 BetrVG), und das Datenschutzrecht gilt. Schalten Sie sie erst ein, wenn das geklärt ist. Jedes Ein- und Ausschalten und jede Abfrage wird protokolliert.",
       "docs": "Was gespeichert wird, und der Betriebsrat",
+      "annex": "Betriebsvereinbarung: Anhang zum Profil {{profile}}",
       "cancel": "Abbrechen",
       "confirm": "Einschalten"
     },

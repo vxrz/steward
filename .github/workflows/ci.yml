@@ -46,6 +46,8 @@ jobs:
         run: npm run i18n:literals
       - name: Environment-variable tables match the configuration schema (npm run config:docs, docs/CONFIGURATION.md)
         run: npm run config:docs -- --check
+      - name: Works-agreement annex of usage analytics matches Zählwerk's compliance export (npm run analytics:annex, docs/analytics-annex/)
+        run: npm run analytics:annex -- --check
       - name: OpenAPI document matches the routes (npm run openapi, docs/openapi.json)
         run: npm run openapi -- --check
       - name: Translation key types match the English texts (npm run i18n:types, web/src/i18n/keys.gen.ts)

@@ -107,6 +107,11 @@ test.describe('usage analytics page (own server)', () => {
     // the works council, and where to read more
     await expect(dialog).toContainText("works council's co-determination");
     await expect(dialog.getByTestId('analytics-switch-docs')).toHaveAttribute('href', /docs\/MODULES\.md#usage-analytics$/);
+    // the generated works-agreement annex of the chosen profile, in the language of the UI, in a new tab
+    const annex = dialog.getByTestId('analytics-switch-annex');
+    await expect(annex).toHaveAttribute('href', /\/blob\/(HEAD|v\d+\.\d+\.\d+)\/docs\/analytics-annex\/product\.en\.md$/);
+    await expect(annex).toHaveAttribute('target', '_blank');
+    await expect(annex).toHaveAttribute('rel', /noopener/);
     await expectAccessible(page, 'usage analytics switch dialog');
     await dialog.getByTestId('analytics-profile-internal-betrvg').check();
     await dialog.getByTestId('analytics-switch-confirm').click();

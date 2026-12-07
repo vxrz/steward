@@ -37,6 +37,7 @@
     "data-products:schema": "tsx server/src/cli/data-products-schema.ts",
     "map:styles": "node scripts/map-styles.mjs",
     "config:docs": "tsx server/src/cli/config-docs.ts",
+    "analytics:annex": "tsx server/src/cli/analytics-annex.ts",
     "build:exe": "node scripts/build-exe.mjs",
     "desktop": "tsx server/src/desktop/launcher.ts",
     "contract": "tsx server/src/cli/contract.ts",

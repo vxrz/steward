@@ -10526,6 +10526,7 @@ export interface Resources {
     'analytics.switch.pinned': string;
     'analytics.switch.worksCouncil': string;
     'analytics.switch.docs': string;
+    'analytics.switch.annex': string;
     'analytics.switch.cancel': string;
     'analytics.switch.confirm': string;
     'analytics.stores.k': string;
