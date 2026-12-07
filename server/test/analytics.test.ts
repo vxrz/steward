@@ -244,7 +244,8 @@ describe.runIf(ZAEHLWERK)('switching usage analytics on and off', () => {
   });
 
   it('limits page views per session, so people behind one address do not share a bucket', async () => {
-    // both sessions come from the same address (the test server's); the views are refused as no template (400), which still counts
+    // both sessions come from the same address (the test server's). The views are refused as no template (400) so that
+    // nothing is recorded; the test relies on Zählwerk counting a refused view against the limit, as 0.2.1 does
     const bad = { route: 'not-a-template' };
     const a = await s.as(ADMIN.username, ADMIN.password);
     const b = await s.as(ADMIN.username, ADMIN.password);

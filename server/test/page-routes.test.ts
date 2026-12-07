@@ -11,11 +11,11 @@ import { PAGE_ROUTES, accessModule, MODULES, pageRouteOf, pageViewRoute, type Mo
  * template can carry a name, and which pages a navigation reports.
  */
 
-// the optional package (the CI job without optional packages runs without it)
-const zaehlwerk = await import('zaehlwerk').then(
-  (m) => m,
-  () => null,
-);
+// the optional package (the CI job without optional packages runs without it); any other failure to load it fails
+const zaehlwerk = await import('zaehlwerk').catch((err: unknown) => {
+  if ((err as { code?: unknown }).code === 'ERR_MODULE_NOT_FOUND') return null;
+  throw err;
+});
 
 const APP = path.resolve(import.meta.dirname, '../../web/src/App.tsx');
 
