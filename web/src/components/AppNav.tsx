@@ -14,6 +14,7 @@ import {
   IconCalendarCheck,
   IconCalendarTime,
   IconChartBar,
+  IconChartHistogram,
   IconChecklist,
   IconChevronDown,
   IconFileCertificate,
@@ -115,6 +116,7 @@ export type NavKey =
   | 'users'
   | 'settings'
   | 'systemStatus'
+  | 'analytics'
   | 'plantSites'
   | 'plantAssets'
   | 'plantProfiles'
@@ -281,6 +283,8 @@ export const NAV_GROUPS: { key: NavGroupKey; items: NavItemDef[] }[] = [
       { to: '/audit', key: 'audit', icon: IconShieldCheck, cap: 'viewAudit' },
       { to: '/settings', key: 'settings', icon: IconSettings, cap: 'manageSettings' },
       { to: '/settings/status', key: 'systemStatus', icon: IconActivity, cap: 'viewAudit' },
+      // usage analytics (ADR 0043): administrators, while the module is on
+      { to: '/system/analytics', key: 'analytics', icon: IconChartHistogram, cap: 'manageSettings' },
     ],
   },
 ];

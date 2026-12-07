@@ -292,7 +292,7 @@
       "stored": "The data is collected under the profile {{profile}}, chosen when the module was first switched on. To change it, delete the analytics data.",
       "pinned": "The operator pinned the profile {{profile}} (SM_ANALYTICS_PROFILE).",
       "worksCouncil": "Analysing how employees use a tool may need the works council's co-determination (in Germany § 87 (1) no. 6 BetrVG), and data-protection law applies. Switch it on only once that is settled. Every switch and every query is audited.",
-      "docs": "What is stored, and the works-agreement annex",
+      "docs": "What is stored, and the works council",
       "cancel": "Cancel",
       "confirm": "Switch on"
     },

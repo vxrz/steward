@@ -14,6 +14,8 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 - **Usage analytics: page views** ([docs/MODULES.md](docs/MODULES.md#usage-analytics)): while the module is on, the web app reports each navigation to the collector with the route template of the page (`/runs/:id`, never an address, a team or a user name), and nothing for a page of a module that is off or not yours. With the module off it makes no request. `POST /api/analytics/collect` takes it from any signed-in session and answers `404 MODULE_OFF` while the module is off.
 
+- **Usage analytics page** ([docs/MODULES.md](docs/MODULES.md#usage-analytics)): _Admin → Usage analytics_ (`/system/analytics`) shows the usage figures for administrators while the module is on, with Zählwerk's dashboard component in Steward's colours, language and light or dark scheme. Viewers and team auditors get neither the entry nor the page. The switch dialog links what is stored and the works council's role.
+
 ### Fixed
 
 - **Machine blueprints**: the data points mapped to a signal were cut off at the bottom and overlapped when they wrapped, the Signal column was too narrow and the Actions column header was cut off. The data points now fit their text and wrap, long names break instead of being squeezed, and the column header of the actions is hidden visually but still read by screen readers.

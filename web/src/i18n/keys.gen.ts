@@ -11613,6 +11613,7 @@ export interface Resources {
     'items.dataMap': string;
     'items.dataDiscovery': string;
     'items.dataRecordsOfProcessing': string;
+    'items.analytics': string;
     serverUnreachable: string;
     pageNotFound: string;
     toggleNavigation: string;
@@ -19691,6 +19692,11 @@ export interface Resources {
     'updateNotice.noBackup.failed': string;
     'updateNotice.releaseNotes': string;
     'updateNotice.dismiss': string;
+    'analytics.title': string;
+    'analytics.intro': string;
+    'analytics.figures': string;
+    'analytics.loading': string;
+    'analytics.failed': string;
   };
   tasks: {
     title: string;

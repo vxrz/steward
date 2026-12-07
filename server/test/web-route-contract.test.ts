@@ -50,8 +50,9 @@ const API_ONLY: Record<string, string> = {
   'GET /manifest.webmanifest': 'linked from index.html',
   // probes (the others are shown on the system status page)
   'GET /api/instance': 'instance proof for other Steward instances and the desktop launcher',
-  // usage analytics (ADR 0043, #338): Zählwerk's query API and dashboard component; the analytics page calls them (#340)
-  'GET /api/analytics/*': 'Zählwerk query API and dashboard component of usage analytics; the analytics page (#340) calls them',
+  // usage analytics (ADR 0043): the dashboard component of Zählwerk, loaded by the analytics page, calls its query API
+  // itself (not through the web app's helpers)
+  'GET /api/analytics/api/v1/*': "Zählwerk's query API, called by its dashboard component on the analytics page (#340)",
   // the deprecated access-list routes (0.23.0, ADR 0033 phase 2): kept for one release, written as shares – the web app
   // uses /api/access/:kind/:id/shares (processes and monitors still change their owner through theirs)
   'PUT /api/platforms/:id/access': 'deprecated access-list route (docs/TEAMS.md#access-lists-became-shares)',

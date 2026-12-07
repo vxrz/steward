@@ -63,6 +63,7 @@ const ProfilePage = page(() => import('./pages/Profile'), 'ProfilePage');
 const OAuthAuthorizePage = page(() => import('./pages/OAuthAuthorize'), 'OAuthAuthorizePage');
 const AboutPage = page(() => import('./pages/About'), 'AboutPage');
 const SystemStatusPage = page(() => import('./pages/SystemStatus'), 'SystemStatusPage');
+const AnalyticsPage = page(() => import('./pages/Analytics'), 'AnalyticsPage');
 const CredentialsPage = page(() => import('./pages/Credentials'), 'CredentialsPage');
 const ComplianceControlsPage = page(() => import('./pages/ComplianceControls'), 'ComplianceControlsPage');
 const AccessChangesPage = page(() => import('./pages/AccessChanges'), 'AccessChangesPage');
@@ -1115,6 +1116,17 @@ function Shell({ status }: { status: AuthStatus }) {
                     <Route path="/oauth/authorize" element={<OAuthAuthorizePage />} />
                     <Route path="/about" element={<AboutPage />} />
                     {caps.viewAudit && <Route path="/settings/status" element={<SystemStatusPage />} />}
+                    {/* usage analytics (ADR 0043): administrators; the dashboard component of Zählwerk */}
+                    {caps.manageSettings && (
+                      <Route
+                        path="/system/analytics"
+                        element={
+                          <ModuleGate module="analytics">
+                            <AnalyticsPage />
+                          </ModuleGate>
+                        }
+                      />
+                    )}
                     <Route path="/settings/:area" element={<SettingsPage browserAvailable={status.browserAvailable} />} />
                     {/* the areas of the sidebar as addresses: their first page */}
                     {Object.entries(AREA_HOME).map(([from, to]) => (

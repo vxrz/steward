@@ -140,6 +140,7 @@ export const PAGE_ROUTES: readonly string[] = [
   '/suppliers',
   '/suppliers/:id',
   '/suppliers/:id/contracts/:contractId',
+  '/system/analytics',
   '/systems',
   '/systems/:id',
   '/systems/:id/schema',

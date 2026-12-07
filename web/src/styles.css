@@ -514,3 +514,22 @@ html {
 .mantine-Button-root:not([data-block]) {
   flex-shrink: 0;
 }
+
+/*
+ * Usage analytics (ADR 0043): Zählwerk's dashboard component takes its look from --zw-* custom properties, which pass
+ * into its shadow tree; they follow Mantine's theme, so the light and dark scheme, the font and the radius are the
+ * app's. The series colours, the warning and the hatching keep Zählwerk's own values: they are checked for contrast
+ * and for telling the series apart in both schemes.
+ */
+zaehlwerk-dashboard {
+  display: block;
+  --zw-font: var(--mantine-font-family);
+  --zw-page: transparent;
+  --zw-surface: var(--mantine-color-body);
+  --zw-text: var(--mantine-color-text);
+  --zw-text-muted: var(--mantine-color-dimmed);
+  --zw-border: var(--mantine-color-default-border);
+  --zw-accent: var(--mantine-primary-color-filled);
+  --zw-focus: var(--mantine-primary-color-filled);
+  --zw-radius: var(--mantine-radius-default);
+}
