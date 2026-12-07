@@ -5,7 +5,7 @@ import { expectNoHorizontalScroll, json } from './support/helpers';
 
 /**
  * Edge devices (0.25.0, ADR 0037 part 3) with the demo's edge device of milling line 1 (all invented): the
- * Industrial Edge suggestions on the systems page (dismissed and suggested again), the system's device status and
+ * Industrial Edge suggestions on the systems page (dismissed and suggested again, the focus on the next one), the system's device status and
  * plant panels, the asset's _Edge device_ section with _Apps on this device_ and _Collects data from_, _Create element
  * from this sink_ on the collection's Databus sink, and the bridge step _… @ ied-line-01.example (prod)_ in the pipeline.
  * axe on each page; phones get no sideways scroll.
@@ -54,7 +54,7 @@ test.describe('edge devices', () => {
     await expectNoHorizontalScroll(page);
   });
 
-  test('the focus hand-off waits for the list: a frame before the refetched list is on screen does not lose it', async ({ page }) => {
+  test('the focus hand-off survives a frame before the refetched list', async ({ page }) => {
     // a loaded machine draws a frame before React's render task: frame callbacks run before any queued task
     await page.addInitScript(() => {
       window.requestAnimationFrame = (cb: FrameRequestCallback) => {
@@ -62,15 +62,37 @@ test.describe('edge devices', () => {
         return 0;
       };
     });
-    // dismissed and suggested again only in this page (the server's suggestions stay as they are for the other tests)
+    // a list of its own, dismissed and suggested again only in this page: the server's suggestions, which the test
+    // above dismisses and restores at the same time, stay out of it
+    const device = (n: number) => ({
+      key: `focus-${n}`,
+      kind: 'createSystem',
+      deviceId: `ied-focus-0${n}`,
+      deviceName: `Focus device ${n}`,
+      system: null,
+      appTitle: null,
+      appVersion: null,
+      application: null,
+      canConfirm: true,
+    });
+    const all = [device(1), device(2), device(3)];
     let gone: string | null = null;
+    let acted = false;
     await page.route('**/api/systems/edge-suggestions', async (route) => {
-      const res = await route.fetch();
-      const body = (await res.json()) as { suggestions: { key: string }[]; dismissed: number };
-      if (gone) Object.assign(body, { suggestions: body.suggestions.filter((s) => s.key !== gone), dismissed: body.dismissed + 1 });
-      await route.fulfill({ response: res, json: body });
+      // after a dismissal or "suggest again" the updated list is the last answer to arrive, as on a loaded server:
+      // it reaches the screen only after the page has stopped waiting for the refetches
+      if (acted) await new Promise((r) => setTimeout(r, 500));
+      await route.fulfill({
+        json: {
+          readout: { dataset: 'iem-installations', title: 'IEM installations', updatedAt: new Date().toISOString(), devices: 3, installations: 0 },
+          suggestions: all.filter((x) => x.key !== gone),
+          dismissed: gone ? 1 : 0,
+          hidden: 0,
+        },
+      });
     });
     await page.route('**/api/systems/edge-suggestions/dismiss', async (route) => {
+      acted = true;
       gone = (route.request().postDataJSON() as { key: string }).key;
       await route.fulfill({ status: 204 });
     });
@@ -80,14 +102,15 @@ test.describe('edge devices', () => {
     });
     await page.goto('/systems');
     const inbox = page.getByTestId('edge-suggestions');
-    const databus = inbox.getByTestId('edge-suggestion').filter({ hasText: `IE Databus 2.1.0 runs on ${SYSTEM}` });
-    await databus.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(databus).toHaveCount(0);
-    await expect(inbox.getByTestId('edge-suggestion').locator('button:focus')).toHaveCount(1);
+    const card = (n: number) => inbox.getByTestId('edge-suggestion').filter({ hasText: `Focus device ${n}` });
+    await card(2).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(card(2)).toHaveCount(0);
+    // the card went with its buttons: the focus is on the next suggestion's first button
+    await expect(card(3).getByRole('button').first()).toBeFocused();
     // suggested again: the button went, the focus is on the first suggestion's first button
     await inbox.getByRole('button', { name: 'Suggest dismissed ones again' }).click();
-    await expect(databus).toBeVisible();
-    await expect(inbox.getByTestId('edge-suggestion').first().getByRole('button').first()).toBeFocused();
+    await expect(card(2)).toBeVisible();
+    await expect(card(1).getByRole('button').first()).toBeFocused();
   });
 
   test('the system shows its device status, its plant device and what collects data there', async ({ page }) => {
