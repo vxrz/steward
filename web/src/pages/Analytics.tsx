@@ -14,6 +14,7 @@ import { PageHeader } from '../components/common';
  */
 const API = `${BASE_PATH}/api/analytics/api/v1/`;
 const ELEMENT = 'zaehlwerk-dashboard';
+const TITLE_ID = 'analytics-title';
 
 /** The component's one property that is not an attribute: the function it fetches with. */
 type Dashboard = HTMLElement & { fetch?: (input: string, init?: RequestInit) => Promise<Response> };
@@ -71,10 +72,11 @@ export function AnalyticsPage() {
     if (state !== 'ready' || !el) return;
     const board: Dashboard = (el.firstElementChild as Dashboard | null) ?? document.createElement(ELEMENT);
     board.setAttribute('api', API);
-    // the app's own language and colour scheme; Zählwerk 0.1.0 always draws a heading of its own (an empty one falls back to the English "Analytics"), so it gets a short one in the app's language below the page title
+    // the app's own language and colour scheme; the page title is the only heading (no-heading), and it names the dashboard's region
     board.setAttribute('locale', lang);
     board.setAttribute('theme', scheme);
-    board.setAttribute('heading', t('analytics.figures'));
+    board.setAttribute('no-heading', '');
+    board.setAttribute('aria-labelledby', TITLE_ID);
     board.fetch = (input: string, init?: RequestInit) =>
       fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...authHeaders() } });
     if (!board.parentElement) el.append(board);
@@ -82,7 +84,7 @@ export function AnalyticsPage() {
 
   return (
     <>
-      <PageHeader title={t('analytics.title')} description={t('analytics.intro', { brand: BRAND.name })} />
+      <PageHeader title={t('analytics.title')} titleId={TITLE_ID} description={t('analytics.intro', { brand: BRAND.name })} />
       {state === 'loading' && <Loader size="sm" aria-label={t('analytics.loading')} data-testid="analytics-loading" />}
       {state === 'failed' && (
         <Alert color="red" variant="light" icon={<IconAlertTriangle size={16} aria-hidden />} data-testid="analytics-failed">

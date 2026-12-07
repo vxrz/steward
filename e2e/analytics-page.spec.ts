@@ -124,6 +124,12 @@ test.describe('usage analytics page (own server)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Usage analytics' })).toBeVisible();
     const board = page.locator('zaehlwerk-dashboard');
     await expect(board).toBeVisible();
+    // the page title is the only heading, and it names the dashboard's region
+    await expect(board).toHaveAttribute('no-heading', '');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    await expect(page.locator('main').getByRole('heading', { level: 2 })).toHaveCount(0);
+    // (the component draws its region as a `main` landmark, named by the title through aria-labelledby)
+    await expect(board.getByRole('main', { name: 'Usage analytics' })).toBeVisible();
     await expect(board).toHaveAttribute('locale', 'en');
     await expect(board).toHaveAttribute('theme', 'light');
     // the component asked the query API (with the session) and drew its answer: no error state

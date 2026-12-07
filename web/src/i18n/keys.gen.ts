@@ -19694,7 +19694,6 @@ export interface Resources {
     'updateNotice.dismiss': string;
     'analytics.title': string;
     'analytics.intro': string;
-    'analytics.figures': string;
     'analytics.loading': string;
     'analytics.failed': string;
   };
