@@ -1,13 +1,14 @@
 import crypto from 'node:crypto';
 import { PAGE_ROUTES, type AnalyticsProfile } from '@sm/shared';
-import type { AccessEntry, Action, SyncExecutor, Zaehlwerk, ZaehlwerkConfig } from 'zaehlwerk';
+import type { AccessEntry, Action, SyncExecutor, TrackOptions, Zaehlwerk, ZaehlwerkConfig } from 'zaehlwerk';
 import { db, type Synchronous } from '../db.js';
 import { audit } from '../audit.js';
 import { logger } from '../log.js';
 import { currentUser } from '../auth/context.js';
+import { findUserByName } from '../auth/users.js';
 import { HttpError } from '../util.js';
 import { loadZaehlwerk } from './state.js';
-import { ANALYTICS_EVENTS, ANALYTICS_PROPS } from './vocabulary.js';
+import { ANALYTICS_EVENTS, ANALYTICS_EVENTS_WITHOUT_PERSON, ANALYTICS_PROPS } from './vocabulary.js';
 
 /**
  * The Zählwerk instance of usage analytics (ADR 0043). Created at the first switch-on – which runs Zählwerk's own
@@ -34,6 +35,28 @@ const COLLECT_RATE_LIMIT_PER_ADDRESS = 600;
 export function collectRateLimitKey(): string | null {
   const session = currentUser()?.session;
   return session ? crypto.createHash('sha256').update(`steward-analytics-rate-limit\n${session.id}`).digest('hex').slice(0, 16) : null;
+}
+
+const PERSON = Symbol('steward.analytics.person');
+interface PersonMarker {
+  [PERSON]: string;
+}
+
+/**
+ * What trackEvent hands Zählwerk for an event a person caused (a run they started): the user name the event belongs
+ * to, and nothing of a request – no address, no browser. Zählwerk passes it to `identify` (identifyVisitor).
+ */
+export const personContext = (username: string): TrackOptions => ({ request: { request: { [PERSON]: username } satisfies PersonMarker } });
+
+/**
+ * Who a page view or an event belongs to (Zählwerk's `identify`): the user's id. A page view comes in the signed-in
+ * request, an event with the user name its run was started by (personContext). Zählwerk uses the id only for the visitor
+ * hash, salted per day; it never stores it. Without it, people behind one address with the same browser would count as
+ * one person a day. An event without a person (vocabulary.ts) never reaches it.
+ */
+export function identifyVisitor(request: unknown): string | null {
+  if (request && typeof request === 'object' && PERSON in request) return findUserByName((request as PersonMarker)[PERSON])?.id ?? null;
+  return currentUser()?.id ?? null;
 }
 
 /** Zählwerk's synchronous executor over Steward's database: `?` placeholders on both dialects (db.ts translates). */
@@ -140,7 +163,9 @@ export function zaehlwerkOptions(profile: AnalyticsProfile) {
     accessLog: true,
     // the vocabulary of what is recorded (track.ts): any other event or property is dropped by Zählwerk
     events: ANALYTICS_EVENTS,
+    eventsWithoutPerson: ANALYTICS_EVENTS_WITHOUT_PERSON,
     props: ANALYTICS_PROPS,
+    identify: identifyVisitor,
     authorize: (_request: unknown, action: Action) => authorizeAnalytics(action),
     onAccess: auditQuery,
     onWarning: (w: { code: string; message: string; error?: unknown }) => logger.warn({ code: w.code, err: w.error }, `usage analytics: ${w.message}`),
