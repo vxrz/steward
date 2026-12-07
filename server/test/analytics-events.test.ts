@@ -214,6 +214,54 @@ describe.runIf(ZAEHLWERK)('module on', () => {
     expect(await visitorsOf('process.run_started_automatically')).toEqual([null]);
   });
 
+  it("Run now on a schedule is the person's start, not the schedule's", async () => {
+    const processId = (await s.api('GET', '/processes')).find((p: { name: string }) => p.name === 'Analytics probe').id;
+    const sch = await s.api('POST', '/schedules', {
+      name: 'Analytics hourly',
+      processId,
+      cron: '0 * * * *',
+      inputs: {},
+      bindings: { api: platformId },
+      enabled: false,
+    });
+    const automatic = (await named('process.run_started_automatically')).length;
+    const key = JSON.stringify({ trigger: 'schedule', via: 'ui' });
+    const before = (await tally('process.run_started'))[key] ?? 0;
+    const { id } = await s.api('POST', `/schedules/${sch.id}/run`);
+    await s.waitRun(id, ['succeeded', 'failed', 'cancelled']);
+    await vi.waitFor(async () => expect((await tally('process.run_started'))[key] ?? 0).toBe(before + 1));
+    expect(await named('process.run_started_automatically')).toHaveLength(automatic);
+    const { db } = await import('../src/db.js');
+    expect(
+      db().get<{ visitor: string | null }>("SELECT visitor FROM zw_events WHERE name = 'process.run_started' ORDER BY id DESC LIMIT 1")!.visitor,
+    ).not.toBeNull();
+  });
+
+  it("a webhook's test call from the web app is a person's start, not the webhook's", async () => {
+    const processId = (await s.api('GET', '/processes')).find((p: { name: string }) => p.name === 'Analytics probe').id;
+    const hook = await s.api('POST', '/triggers', {
+      name: 'Analytics hook',
+      processId,
+      enabled: true,
+      dryRun: false,
+      inputMapping: {},
+      bindings: { api: platformId },
+      authMode: 'token',
+      allowedCidrs: [],
+      allowedHeaders: [],
+      rateLimitPerMinute: 60,
+      dedupeSeconds: 0,
+      skipIfRunning: false,
+    });
+    const automatic = (await named('process.run_started_automatically')).length;
+    const key = JSON.stringify({ trigger: 'webhook', via: 'ui' });
+    const before = (await tally('process.run_started'))[key] ?? 0;
+    await s.api('POST', `/triggers/${hook.trigger.id}/test`, { payload: {}, dryRun: false });
+    await vi.waitFor(async () => expect((await tally('process.run_started'))[key] ?? 0).toBe(before + 1));
+    await settled();
+    expect(await named('process.run_started_automatically')).toHaveLength(automatic);
+  });
+
   it("a sub-process is not a start of its own, and a run's actor that is no user counts nobody", async () => {
     const { emit } = await import('../src/events.js');
     const { runAs } = await import('../src/auth/context.js');

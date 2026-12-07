@@ -20,7 +20,7 @@ import { engine } from './engine/index.js';
 import { startProblem } from './engine/commands.js';
 import { HttpError, newId, nowIso, parseJson } from './util.js';
 import { getProcess, permissionsFor, processPermissionMap } from './processes/service.js';
-import { currentUser, runAs } from './auth/context.js';
+import { currentUser, runAs, viaApiToken } from './auth/context.js';
 import { findUserByName, toAuthUser } from './auth/users.js';
 import { isAdmin } from './auth/permissions.js';
 import { logger } from './log.js';
@@ -424,6 +424,8 @@ async function fireNow(id: string, manual: boolean, opts: { catchUp?: boolean })
     emit('schedule.skipped', { scheduleId: id, name: r.name, owner: r.owner, reason: problem.text, reasonCode: problem.code, reasonVars: problem.vars });
     return null;
   }
+  // _Run now_ is a person's start (usage analytics counts it as theirs, not as a schedule's); read before runAs
+  const via = manual ? (viaApiToken() ? 'api' : 'ui') : undefined;
   try {
     const { runId } = await runAs(runner, () =>
       engine().start({
@@ -434,6 +436,7 @@ async function fireNow(id: string, manual: boolean, opts: { catchUp?: boolean })
         mode: r.dry_run ? 'dry' : 'live',
         actor: runner!.username,
         origin: { trigger: 'schedule', scheduleId: id },
+        ...(via ? { via } : {}),
       }),
     );
     db().run('UPDATE schedules SET last_run_at = ?, last_run_id = ? WHERE id = ?', nowIso(), runId, id);
