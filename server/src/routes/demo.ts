@@ -855,6 +855,12 @@ export async function setupDemo(opts: { applications?: boolean; services?: boole
   } catch (err) {
     logger.warn({ err: (err as Error).message }, 'plant registry demo data not loaded');
   }
+  // ---- usage analytics: a few weeks of invented use, when the module is on and a profile is stored (analytics/demo.ts) ----
+  try {
+    await (await import('../analytics/demo.js')).loadAnalyticsDemoHistory();
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, 'usage analytics demo history not loaded');
+  }
 
   audit({
     action: 'demo.setup',

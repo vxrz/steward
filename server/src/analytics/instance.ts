@@ -172,6 +172,11 @@ export function zaehlwerkOptions(profile: AnalyticsProfile) {
   } as const satisfies Omit<ZaehlwerkConfig, 'database'>;
 }
 
+/** Steward's database for Zählwerk: the live instance and the temporary one that loads the demo history (demo.ts). */
+export function zaehlwerkDatabase(): ZaehlwerkConfig['database'] {
+  return db().dialect === 'postgres' ? { sync: executor, dialect: 'postgres' } : { sync: executor };
+}
+
 /**
  * Opens the instance under `profile` (or returns the open one), migrating Zählwerk's tables. Steward passes the
  * profile and nothing that weakens it: Zählwerk refuses weakening configuration itself.
@@ -181,10 +186,7 @@ async function openNow(profile: AnalyticsProfile): Promise<Zaehlwerk> {
   await closeNow();
   const zaehlwerk = await loadZaehlwerk();
   if (!zaehlwerk) throw new HttpError(409, 'Usage analytics needs the optional package "zaehlwerk"', 'ANALYTICS_NOT_OFFERED', { reason: 'packageMissing' });
-  const zw = zaehlwerk.createZaehlwerk({
-    ...zaehlwerkOptions(profile),
-    database: db().dialect === 'postgres' ? { sync: executor, dialect: 'postgres' } : { sync: executor },
-  });
+  const zw = zaehlwerk.createZaehlwerk({ ...zaehlwerkOptions(profile), database: zaehlwerkDatabase() });
   try {
     await zw.ready;
   } catch (err) {
