@@ -2,7 +2,7 @@ import { Anchor, Button, Group, Paper, Stack, Text } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { EdgeSuggestion, EdgeSuggestions } from '@sm/shared';
 import { get, notifyError, notifyOk, post } from '../../api';
 import { fmtNumber, fmtRelative } from '../../format';
@@ -16,17 +16,31 @@ import { CollapsibleSection } from '../page/CollapsibleSection';
 export function EdgeSuggestionsSection({ canRestore }: { canRestore: boolean }) {
   const { t } = useTranslation(['applications', 'common']);
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['systems', 'edge-suggestions'], queryFn: () => get<EdgeSuggestions>('/systems/edge-suggestions') });
+  const key = ['systems', 'edge-suggestions'];
+  const q = useQuery({ queryKey: key, queryFn: () => get<EdgeSuggestions>('/systems/edge-suggestions') });
   const [busy, setBusy] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  // where the focus goes once the list without the card (or with the restored ones) is on screen
+  const pendingFocus = useRef<{ index: number; ready: (d: EdgeSuggestions) => boolean } | null>(null);
   const e = q.data;
-  if (!e?.readout) return null;
   // the card goes with its buttons: the focus moves to the next suggestion's first button, or to the section's
-  // heading when it was the last one (WCAG 2.4.3)
-  const keepFocus = (index: number) => {
+  // heading when it was the last one (WCAG 2.4.3). It is moved after the commit that changed the list, not after a
+  // frame: the refetched list reaches the screen in a later task, so a frame can come first and focus the old card's
+  // button, which then goes away with the focus on it.
+  useLayoutEffect(() => {
+    const p = pendingFocus.current;
+    if (!p || !e || !p.ready(e)) return;
+    pendingFocus.current = null;
     const cards = box.current?.querySelectorAll<HTMLElement>('[data-testid="edge-suggestion"]') ?? [];
-    const next = cards[Math.min(index, cards.length - 1)]?.querySelector<HTMLElement>('button');
+    const next = cards[Math.min(p.index, cards.length - 1)]?.querySelector<HTMLElement>('button');
     (next ?? document.querySelector<HTMLElement>('[data-testid="edge-suggestions-toggle"]'))?.focus();
+  }, [e]);
+  if (!e?.readout) return null;
+  // after the refetch: the list in the cache is the one the next commit shows; if it is not the awaited one, the
+  // focus stays where it is rather than moving later on an unrelated update
+  const settleFocus = () => {
+    const d = qc.getQueryData<EdgeSuggestions>(key);
+    if (pendingFocus.current && !(d && pendingFocus.current.ready(d))) pendingFocus.current = null;
   };
   const act = async (s: EdgeSuggestion, what: 'confirm' | 'dismiss') => {
     setBusy(s.key);
@@ -34,13 +48,15 @@ export function EdgeSuggestionsSection({ canRestore }: { canRestore: boolean }) 
     try {
       await post(`/systems/edge-suggestions/${what}`, { key: s.key });
       notifyOk(t(what === 'confirm' ? 'edgeSuggestions.confirmed' : 'edgeSuggestions.dismissedOne'));
+      pendingFocus.current = { index, ready: (d) => !d.suggestions.some((x) => x.key === s.key) };
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['systems'] }),
         qc.invalidateQueries({ queryKey: ['system'] }),
         qc.invalidateQueries({ queryKey: ['application'] }),
       ]);
-      requestAnimationFrame(() => keepFocus(index));
+      settleFocus();
     } catch (err) {
+      pendingFocus.current = null;
       notifyError(err);
     } finally {
       setBusy(null);
@@ -50,9 +66,12 @@ export function EdgeSuggestionsSection({ canRestore }: { canRestore: boolean }) 
     try {
       await post('/systems/edge-suggestions/restore', {});
       notifyOk(t('edgeSuggestions.restored'));
-      await qc.invalidateQueries({ queryKey: ['systems', 'edge-suggestions'] });
-      requestAnimationFrame(() => keepFocus(0));
+      const before = qc.getQueryData<EdgeSuggestions>(key);
+      pendingFocus.current = { index: 0, ready: (d) => d !== before };
+      await qc.invalidateQueries({ queryKey: key });
+      settleFocus();
     } catch (err) {
+      pendingFocus.current = null;
       notifyError(err);
     }
   };

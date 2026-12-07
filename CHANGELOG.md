@@ -19,6 +19,7 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **Machine blueprints**: the data points mapped to a signal were cut off at the bottom and overlapped when they wrapped, the Signal column was too narrow and the Actions column header was cut off. The data points now fit their text and wrap, long names break instead of being squeezed, and the column header of the actions is hidden visually but still read by screen readers.
+- **Industrial Edge suggestions** (_Systems_): after confirming or dismissing a suggestion, the keyboard focus sometimes got lost instead of moving to the next suggestion's first button – when the page drew a frame before the updated list was on screen, the focus went to the button that was about to disappear. The focus now moves once the updated list is shown, also after _Suggest dismissed ones again_.
 
 ### Security
 

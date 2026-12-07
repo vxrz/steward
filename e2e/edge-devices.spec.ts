@@ -54,6 +54,42 @@ test.describe('edge devices', () => {
     await expectNoHorizontalScroll(page);
   });
 
+  test('the focus hand-off waits for the list: a frame before the refetched list is on screen does not lose it', async ({ page }) => {
+    // a loaded machine draws a frame before React's render task: frame callbacks run before any queued task
+    await page.addInitScript(() => {
+      window.requestAnimationFrame = (cb: FrameRequestCallback) => {
+        queueMicrotask(() => cb(performance.now()));
+        return 0;
+      };
+    });
+    // dismissed and suggested again only in this page (the server's suggestions stay as they are for the other tests)
+    let gone: string | null = null;
+    await page.route('**/api/systems/edge-suggestions', async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()) as { suggestions: { key: string }[]; dismissed: number };
+      if (gone) Object.assign(body, { suggestions: body.suggestions.filter((s) => s.key !== gone), dismissed: body.dismissed + 1 });
+      await route.fulfill({ response: res, json: body });
+    });
+    await page.route('**/api/systems/edge-suggestions/dismiss', async (route) => {
+      gone = (route.request().postDataJSON() as { key: string }).key;
+      await route.fulfill({ status: 204 });
+    });
+    await page.route('**/api/systems/edge-suggestions/restore', async (route) => {
+      gone = null;
+      await route.fulfill({ json: {} });
+    });
+    await page.goto('/systems');
+    const inbox = page.getByTestId('edge-suggestions');
+    const databus = inbox.getByTestId('edge-suggestion').filter({ hasText: `IE Databus 2.1.0 runs on ${SYSTEM}` });
+    await databus.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(databus).toHaveCount(0);
+    await expect(inbox.getByTestId('edge-suggestion').locator('button:focus')).toHaveCount(1);
+    // suggested again: the button went, the focus is on the first suggestion's first button
+    await inbox.getByRole('button', { name: 'Suggest dismissed ones again' }).click();
+    await expect(databus).toBeVisible();
+    await expect(inbox.getByTestId('edge-suggestion').first().getByRole('button').first()).toBeFocused();
+  });
+
   test('the system shows its device status, its plant device and what collects data there', async ({ page }) => {
     await page.goto(`/systems/${systemId}`);
     await expect(page.getByTestId('iem-status')).toContainText('Online');
