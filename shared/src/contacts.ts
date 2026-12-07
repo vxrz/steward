@@ -365,7 +365,7 @@ export interface DocumentedEvidence {
 export const documentedDecisionInput = z
   .object({
     decidedBy: z.array(contactSnapshotInput).min(1).max(CONTACT_LIMITS.decidedBy),
-    /** Calendar date of the decision (YYYY-MM-DD), not in the future */
+    /** Calendar date of the decision (YYYY-MM-DD), the recorder's own day: refused only when later than today at UTC+14 */
     decidedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     evidence: z.array(documentedEvidenceInput).max(10).default([]),
     note: z.string().trim().max(CONTACT_LIMITS.note).default(''),

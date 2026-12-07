@@ -10,10 +10,10 @@ import { HttpError, nowIso, parseJson } from '../util.js';
 /**
  * Documented decisions of the data products module (0.25.1, ADR 0038 parts 3–5): a decision made outside Steward –
  * an access decided in a meeting, the outcome of a port access review, an endorsement, the approval of a semantic model
- * version – recorded here: who decided (contacts, frozen as ContactSnapshot), on which date (not in the future), the
- * evidence (a record, a ticket reference, a document, an address, a text), a note, and the Steward user who recorded it
- * and when. Stored as JSON on the item it belongs to (dp_consumers.decision, dp_port_reviews.decision,
- * dp_endorsements.decision, dp_semantic_signoffs.decision).
+ * version – recorded here: who decided (contacts, frozen as ContactSnapshot), on which date (not in the future anywhere:
+ * latestDayAnywhere), the evidence (a record, a ticket reference, a document, an address, a text), a note, and the
+ * Steward user who recorded it and when. Stored as JSON on the item it belongs to (dp_consumers.decision,
+ * dp_port_reviews.decision, dp_endorsements.decision, dp_semantic_signoffs.decision).
  *
  * - **Who decided** must be contacts the recorder may see and that are active (contacts/service.ts snapshotsOf); the
  *   names are frozen, so the evidence keeps its meaning when a contact changes or leaves. An erased contact keeps its
@@ -24,7 +24,14 @@ import { HttpError, nowIso, parseJson } from '../util.js';
  *   does not break a seal.
  */
 
-const today = () => nowIso().slice(0, 10);
+/**
+ * The latest calendar day anywhere on Earth now (UTC+14), as `YYYY-MM-DD`. A decision date is the day as the person
+ * recording it saw it, in their own time zone, which the server does not know; their "today" is at most one day ahead of
+ * the server's day (UTC). So a decision date is refused only when it is in the future everywhere: a person east of UTC
+ * who records a decision shortly after their midnight may give their today (the web form offers nothing later than the
+ * browser's today).
+ */
+export const latestDayAnywhere = (now: number = Date.now()): string => new Date(now + 14 * 3_600_000).toISOString().slice(0, 10);
 export const decisionInvalid = (message: string, context: string) => new HttpError(400, message, 'DATA_DECISION_INVALID', { context });
 
 /** Whether the reader may see a record, ticket reference or document named as evidence, and its label then. */
@@ -60,7 +67,7 @@ const keyOf = (e: { kind: string; value: string }) => `${e.kind === 'document' ?
  */
 export function documentDecision(body: unknown, u: AuthUser | null = currentUser()): DocumentedDecision {
   const input = documentedDecisionInput.parse(body);
-  if (input.decidedOn > today()) throw decisionInvalid('The decision date is not in the future', 'decidedOn');
+  if (input.decidedOn > latestDayAnywhere()) throw decisionInvalid('The decision date is not in the future', 'decidedOn');
   const decidedBy = snapshotsOf(input.decidedBy, u);
   const labels = evidenceLabels(u, input.evidence);
   for (const e of input.evidence) {
