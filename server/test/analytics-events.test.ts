@@ -214,6 +214,26 @@ describe.runIf(ZAEHLWERK)('module on', () => {
     expect(await visitorsOf('process.run_started_automatically')).toEqual([null]);
   });
 
+  it("a sub-process is not a start of its own, and a run's actor that is no user counts nobody", async () => {
+    const { emit } = await import('../src/events.js');
+    const { runAs } = await import('../src/auth/context.js');
+    const { findUserByName, toAuthUser } = await import('../src/auth/users.js');
+    const base = { processId: 'proc_x', processName: 'Analytics probe', dryRun: false, mode: 'live' as const, debug: null };
+    const before = { manual: (await named('process.run_started')).length, automatic: (await named('process.run_started_automatically')).length };
+    // a child of a scheduled run carries the schedule owner's name as its actor
+    emit('run.started', { ...base, runId: 'run_child', actor: 'admin', trigger: 'subprocess' });
+    // inside the admin's request, a start by an actor that is no user must not borrow the request's user
+    await runAs(toAuthUser(findUserByName('admin')!), async () =>
+      emit('run.started', { ...base, runId: 'run_nobody', actor: 'nobody-here', trigger: 'manual' }),
+    );
+    await vi.waitFor(async () => expect(await named('process.run_started')).toHaveLength(before.manual + 1));
+    await settled();
+    expect(await named('process.run_started_automatically')).toHaveLength(before.automatic);
+    const { db } = await import('../src/db.js');
+    const last = db().get<{ visitor: string | null }>("SELECT visitor FROM zw_events WHERE name = 'process.run_started' ORDER BY id DESC LIMIT 1")!;
+    expect(last.visitor).toBeNull();
+  });
+
   it('a manual start counts the person who started it: the same visitor as their page views, never their id', async () => {
     const processId = (await s.api('GET', '/processes')).find((p: { name: string }) => p.name === 'Analytics probe').id;
     await s.api('POST', '/analytics/collect', { route: '/runs' });
@@ -227,12 +247,10 @@ describe.runIf(ZAEHLWERK)('module on', () => {
       engine().start({ processId, inputs: {}, bindings: { api: platformId }, mode: 'live', actor: 'admin', origin: { trigger: 'manual' }, via: 'mcp' }),
     );
     await vi.waitFor(async () => expect(await named('process.run_started')).toHaveLength(before + 1));
-    const starts = await visitorsOf('process.run_started');
-    const views = await visitorsOf('/runs');
-    expect(starts).not.toContain(null);
-    expect(starts).toHaveLength(1);
-    expect(views).toEqual(starts);
     const { db } = await import('../src/db.js');
+    const start = db().get<{ visitor: string | null }>("SELECT visitor FROM zw_events WHERE name = 'process.run_started' ORDER BY id DESC LIMIT 1")!.visitor;
+    expect(start).not.toBeNull();
+    expect(await visitorsOf('/runs')).toEqual([start]);
     expect(JSON.stringify(db().all('SELECT * FROM zw_events'))).not.toContain(admin.id);
   });
 
