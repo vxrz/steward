@@ -165,7 +165,11 @@ describe.runIf(ZAEHLWERK)('switching usage analytics on and off', () => {
     const taken = PAGE_ROUTES.filter((r) => pageModulesUsable(r, (id) => use[id] === 'on'));
     expect(taken.length).toBeGreaterThan(80);
     expect(taken.length).toBeLessThan(PAGE_ROUTES.length);
-    for (const route of PAGE_ROUTES) await s.api('POST', '/analytics/collect', { route });
+    // the limit is per session and minute (instance.ts): a new session for every 50 views
+    for (let i = 0; i < PAGE_ROUTES.length; i += 50) {
+      const session = await s.as(ADMIN.username, ADMIN.password);
+      for (const route of PAGE_ROUTES.slice(i, i + 50)) await session('POST', '/analytics/collect', { route });
+    }
     expect(await count()).toBe(before + taken.length);
     // not an address, an id, a name or anything else: counted as dropped, never stored
     for (const route of ['/runs/run_1234567890abcdef', '/teams/Payments', '/users/jane@acme.example', '/runs?x=1', '/system/unknown', 'runs', '']) {
@@ -237,6 +241,17 @@ describe.runIf(ZAEHLWERK)('switching usage analytics on and off', () => {
     expect(await viewsOf('/status-pages/:id')).toBe(statusPage + 1);
     // the later tests count what they record themselves
     d.run('DELETE FROM zw_events');
+  });
+
+  it('limits page views per session, so people behind one address do not share a bucket', async () => {
+    // both sessions come from the same address (the test server's); the views are refused as no template (400), which still counts
+    const bad = { route: 'not-a-template' };
+    const a = await s.as(ADMIN.username, ADMIN.password);
+    const b = await s.as(ADMIN.username, ADMIN.password);
+    for (let i = 0; i < 60; i++) expect(await status(a, 'POST', '/analytics/collect', bad)).toMatchObject({ status: 400 });
+    expect(await status(a, 'POST', '/analytics/collect', bad)).toMatchObject({ status: 429 });
+    // another session at the same address still has its own bucket
+    expect(await status(b, 'POST', '/analytics/collect', bad)).toMatchObject({ status: 400 });
   });
 
   it('audits every query with its shape: names of filters, never their values or the answer', async () => {

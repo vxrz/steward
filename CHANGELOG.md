@@ -16,6 +16,10 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 - **Usage analytics page** ([docs/MODULES.md](docs/MODULES.md#usage-analytics)): _Admin → Usage analytics_ (`/system/analytics`) shows the usage figures for administrators while the module is on, with Zählwerk's dashboard component in Steward's colours, language and light or dark scheme. Viewers and team auditors get neither the entry nor the page. The switch dialog links what is stored and the works council's role.
 
+### Changed
+
+- **Usage analytics: Zählwerk 0.2.1** ([docs/MODULES.md](docs/MODULES.md#usage-analytics)): the optional package `zaehlwerk` is raised from 0.1.0 to 0.2.1. The page-view rate limit is now kept per signed-in session (60 views a minute, keyed by a reference derived from the session, never the user) with 600 a minute per address, so people behind one proxy or NAT address no longer share one bucket. The usage analytics page no longer shows a second heading: the dashboard is named by the page title.
+
 ### Fixed
 
 - **Documented decisions east of UTC** ([docs/DATA-PRODUCTS.md](docs/DATA-PRODUCTS.md)): between local midnight and midnight UTC – 23:00 to 00:00 UTC in Berlin in winter – the documented access of a registration, a port access review, an endorsement and the approval of a semantic model version could not be saved with the form's date, today in the browser: the server compared it with its own day (UTC) and answered that the date is in the future. The server now refuses a decision date only when that day has begun nowhere yet (later than today at UTC+14). An approval of a semantic model version is valid from the day it was approved, but no later than the day it is recorded on the server, so an approval recorded then is valid today at once; the decision keeps the date as entered.
