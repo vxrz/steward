@@ -7,7 +7,8 @@ import { json } from './support/helpers';
  * The date of a documented decision east of UTC (ADR 0038): the forms default the date to the browser's today, which
  * east of UTC is one day ahead of the server's day (UTC) for a while after local midnight. The browser runs at UTC+14
  * (Pacific/Kiritimati), where today is the latest day anywhere – ahead of the server's day from 10:00 to 24:00 UTC: the
- * documented access is saved and the approval of a semantic model version is valid today. Seeded through the API.
+ * documented access is saved and the approval of a semantic model version is valid today. Seeded through the API. The
+ * server's clock cannot be fixed here: server/test/dataproducts-decision-date.test.ts pins it (23:30 UTC).
  */
 
 interface Seed {
