@@ -23,6 +23,7 @@
     "test": "npm run test -w server",
     "test:coverage": "npm run test:coverage -w server",
     "test:ui": "playwright test",
+    "docs:analytics-screenshots": "playwright test -c e2e/walkthrough/playwright.config.ts",
     "test:pg": "node scripts/test-pg.mjs",
     "db:copy": "tsx server/src/cli/db-copy.ts",
     "typecheck": "node scripts/i18n-types.mjs && tsc -p shared && tsc -p server && node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p server/test && tsc -p web && tsc -p e2e",
