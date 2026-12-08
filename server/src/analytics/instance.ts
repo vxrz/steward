@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { PAGE_ROUTES, type AnalyticsProfile } from '@sm/shared';
-import type { AccessEntry, Action, SyncExecutor, Zaehlwerk } from 'zaehlwerk';
+import type { AccessEntry, Action, SyncExecutor, Zaehlwerk, ZaehlwerkConfig } from 'zaehlwerk';
 import { db, type Synchronous } from '../db.js';
 import { audit } from '../audit.js';
 import { logger } from '../log.js';
@@ -118,19 +118,15 @@ async function closeNow(): Promise<void> {
 }
 
 /**
- * Opens the instance under `profile` (or returns the open one), migrating Zählwerk's tables. Steward passes the
- * profile and nothing that weakens it: Zählwerk refuses weakening configuration itself.
+ * Everything Steward configures in Zählwerk except the database: the one source for the instance (openNow) and for the
+ * works-agreement annex generated from Zählwerk's compliance export (cli/analytics-annex.ts), so the annex describes
+ * exactly what runs. Steward passes the profile and nothing that weakens it: Zählwerk refuses weakening configuration.
  */
-async function openNow(profile: AnalyticsProfile): Promise<Zaehlwerk> {
-  if (current?.profile === profile) return current.zw;
-  await closeNow();
-  const zaehlwerk = await loadZaehlwerk();
-  if (!zaehlwerk) throw new HttpError(409, 'Usage analytics needs the optional package "zaehlwerk"', 'ANALYTICS_NOT_OFFERED', { reason: 'packageMissing' });
-  const zw = zaehlwerk.createZaehlwerk({
+export function zaehlwerkOptions(profile: AnalyticsProfile) {
+  return {
     profile,
     app: 'steward',
     basePath: BASE_PATH,
-    database: db().dialect === 'postgres' ? { sync: executor, dialect: 'postgres' } : { sync: executor },
     jobs: 'manual',
     // page views arrive from the web app's beacon only (POST /api/analytics/collect, routes.ts); Steward's own routes
     // are never recorded as views. Only the route templates of the web app are accepted: no address, name or id.
@@ -145,9 +141,24 @@ async function openNow(profile: AnalyticsProfile): Promise<Zaehlwerk> {
     // the vocabulary of what is recorded (track.ts): any other event or property is dropped by Zählwerk
     events: ANALYTICS_EVENTS,
     props: ANALYTICS_PROPS,
-    authorize: (_request, action) => authorizeAnalytics(action),
+    authorize: (_request: unknown, action: Action) => authorizeAnalytics(action),
     onAccess: auditQuery,
-    onWarning: (w) => logger.warn({ code: w.code, err: w.error }, `usage analytics: ${w.message}`),
+    onWarning: (w: { code: string; message: string; error?: unknown }) => logger.warn({ code: w.code, err: w.error }, `usage analytics: ${w.message}`),
+  } as const satisfies Omit<ZaehlwerkConfig, 'database'>;
+}
+
+/**
+ * Opens the instance under `profile` (or returns the open one), migrating Zählwerk's tables. Steward passes the
+ * profile and nothing that weakens it: Zählwerk refuses weakening configuration itself.
+ */
+async function openNow(profile: AnalyticsProfile): Promise<Zaehlwerk> {
+  if (current?.profile === profile) return current.zw;
+  await closeNow();
+  const zaehlwerk = await loadZaehlwerk();
+  if (!zaehlwerk) throw new HttpError(409, 'Usage analytics needs the optional package "zaehlwerk"', 'ANALYTICS_NOT_OFFERED', { reason: 'packageMissing' });
+  const zw = zaehlwerk.createZaehlwerk({
+    ...zaehlwerkOptions(profile),
+    database: db().dialect === 'postgres' ? { sync: executor, dialect: 'postgres' } : { sync: executor },
   });
   try {
     await zw.ready;

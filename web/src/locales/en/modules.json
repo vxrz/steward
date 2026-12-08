@@ -293,6 +293,7 @@
       "pinned": "The operator pinned the profile {{profile}} (SM_ANALYTICS_PROFILE).",
       "worksCouncil": "Analysing how employees use a tool may need the works council's co-determination (in Germany § 87 (1) no. 6 BetrVG), and data-protection law applies. Switch it on only once that is settled. Every switch and every query is audited.",
       "docs": "What is stored, and the works council",
+      "annex": "Works-agreement annex for the profile {{profile}}",
       "cancel": "Cancel",
       "confirm": "Switch on"
     },
