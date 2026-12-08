@@ -8,20 +8,20 @@ It is a separate page so that [MODULES.md](MODULES.md) stays a reference. The sc
 
 1. Start the demo with `npm run dev:demo` and sign in as `admin`. The optional package `zaehlwerk` must be installed (the default of `npm install`).
 2. _Settings → Modules_: switch **Usage analytics** on and keep the profile `internal-betrvg`, the one recommended for employees in Germany. It shows daily figures for closed days only and leaves out every row below k = 5 distinct people on a day.
-3. Load the demo data (the Home page's **Load demo**, or `POST /api/demo/setup`). Because the module is on, this also records 28 days of invented use up to yesterday and closes each day. Do this _after_ step 2: with the module off, nothing is recorded. The load takes a few seconds longer with the module on; behind a reverse proxy with a short timeout, call it directly.
+3. Load the demo data (the Home page's **Load demo**, or `POST /api/demo/setup`). Because the module is on, this also records 28 days of invented use up to yesterday and closes each day. Do this _after_ step 2: with the module off, nothing is recorded. With the module on, the load records some 2,500 page views and 1,000 events as well, which takes about a second on SQLite.
 4. Open _Admin → Usage analytics_ (`/system/analytics`).
 
-**How the history is made.** The loader (`server/src/analytics/demo.ts`) opens a temporary Zählwerk instance on the same database with the live options and a clock of its own, records the days one after another and closes each one, like the job `analytics` does at midnight. The live instance and its clock are not touched; switching the module, deleting the data and the job wait until the load is done. Live, Zählwerk counts a person by the user id; the demo's people are ten invented ones (`demo-person-01` …), so no user of the installation is counted. Runs that start on their own are recorded without a person, as live. The history is the same on every load. Loading again does nothing: a closed day takes no event. A day the live job closed before the demo was loaded cannot be filled in, nor can the rest of a load that failed part-way; delete the analytics data (_Settings → Modules_) and start again.
+**How the history is made.** The loader (`server/src/analytics/demo.ts`) opens a temporary Zählwerk instance on the same database with the live options and a clock of its own, records the days one after another and closes each one, like the job `analytics` does at midnight. The live instance and its clock are not touched; switching the module, deleting the data and the job wait until the load is done. Live, Zählwerk counts a person by the user id; the demo's people are ten invented ones (`demo-person-01` …), so no user of the installation is counted. Runs that start on their own are recorded without a person, as live. Loaded on the same day, the history is the same every time; on another day the 28 days move on, and so does the pattern of weekends. Loading again on the same day does nothing: a closed day takes no event. A day the live job closed before the demo was loaded cannot be filled in. After a load that failed part-way, the day it was recording stays open with part of its events, and loading again would add to it: delete the analytics data (_Settings → Modules_), which empties the open day too, and start again.
 
 ## 1. Which areas are used?
 
 ![The Pages tab: routes sorted by views, with visitor-days](images/analytics/which-areas.png)
 
-_Pages_ lists the route templates with views and visitor-days (the sum over the days of the people who opened the page that day). In the demo, the run, process, monitor and platform pages lead; the audit log and the catalogue come well behind. _Group by Module_ adds the views up per module.
+_Pages_ lists the route templates with views and visitor-days (the sum over the days of the people who opened the page that day). In the demo, a run's page (`/runs/:id`), the home page, the run list and the process list lead, followed by monitors, platforms, dashboards and schedules; the audit log, the services and the costs come well behind. _Group by Module_ adds the views up per module.
 
 Limits:
 
-- Only days with at least five people count. A page opened by four people on a day contributes nothing for that day, so a small team's figures are low, and a weekend (the demo has three to four people then) is empty.
+- Only days with at least five people count. A page opened by four people on a day contributes nothing for that day, so a small team's figures are low, and a weekend (the demo has two to five people then, who open few pages) is empty.
 - A day is shown only once it has closed, so today is never in it.
 - Only the route template is known (`/runs/:id`), never which run.
 
@@ -37,7 +37,8 @@ In the demo, people start runs over the web app and with API tokens; schedules s
 
 Limits:
 
-- **A start by a person counts only on days with five people.** A row of `process.run_started` follows the rule of question 1. A way few people use on a day stays hidden: few people start a run over MCP (the demo: one or two a day), so `mcp` has no row, and the row's total is greater than the rows shown.
+- **A start by a person counts only on days with five people.** A row of `process.run_started` follows the rule of question 1, so a way few people use on a day stays hidden: few people start a run over MCP (the demo: up to four a day), so `mcp` has no row.
+- **A second row hides the first.** When only one row of a day is below k, Zählwerk also hides the next smallest, so that the hidden one cannot be worked out from the total (complementary suppression). In the demo that is `api` on most working days, although five or more people use it then: `api` shows only on a day without MCP starts. That is why the rows of _by via_ add up to less than the total: the total is the `manual` starts, the rows only those on days they could be shown.
 - **A start without a person is counted exactly**, on every day, also on a weekend: no person is behind it, so k does not apply ([ADR 0043](adr/0043-optional-usage-analytics.md)). In exchange it says nothing about who works with Steward.
 - The figures count starts, not outcomes. Debug, test and dry runs, resumed runs and sub-processes are not recorded.
 

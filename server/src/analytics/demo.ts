@@ -20,13 +20,14 @@ import { loadZaehlwerk, storedProfile } from './state.js';
  *     events and the day's salt are gone;
  *   - seeded: the same figures every time.
  *
- * It runs alone (`exclusiveAnalytics`): switching the module or deleting the data waits for it, and so does the job
- * `analytics`, which opens the live instance before it closes a day.
+ * It runs alone (`exclusiveAnalytics`): switching the module, deleting the data and the job `analytics` (job.ts) wait for
+ * it, so no day is closed with the real clock while the history is recorded with its own.
  *
  * Loading twice is safe: a closed day has no salt and never gets one again, so Zählwerk refuses its events
  * (`day_closed`) and the day is skipped. A day the live job already closed (it moves its marker to yesterday as soon as
  * it runs) cannot be filled in either – that is Zählwerk's rule, not worked around here. A load that fails part-way
- * leaves the days it closed; the rest cannot be filled in afterwards (delete the analytics data and load again).
+ * leaves the days it closed and the day it was recording open with part of its events; loading again would add to
+ * that day, so delete the analytics data and load again.
  */
 
 const DAY_MS = 86_400_000;
@@ -131,7 +132,9 @@ async function load(today: number): Promise<DemoHistoryResult | null> {
     await zw.ready;
     const routes = new Set(PAGE_ROUTES);
     const rand = seeded(341);
-    const firstDay = Math.floor(today / DAY_MS) * DAY_MS - DEMO_HISTORY_DAYS * DAY_MS;
+    // the newest day that can be closed now: yesterday, or the day before in the first minutes after midnight
+    const lastDay = Math.floor((today - GRACE_MS) / DAY_MS) * DAY_MS - DAY_MS;
+    const firstDay = lastDay - (DEMO_HISTORY_DAYS - 1) * DAY_MS;
     for (let d = 0; d < DEMO_HISTORY_DAYS; d++) {
       const dayStart = firstDay + d * DAY_MS;
       const weekend = [0, 6].includes(new Date(dayStart).getUTCDay());
@@ -183,8 +186,8 @@ async function load(today: number): Promise<DemoHistoryResult | null> {
         result.views += views;
         result.events += events;
       } else result.skipped++;
-      // close the day as the live job does (never later than the real now: a day that has not ended stays open)
-      clock = Math.min(dayStart + DAY_MS + GRACE_MS, today);
+      // close the day as the live job does (no later than the real now: lastDay above)
+      clock = dayStart + DAY_MS + GRACE_MS;
       await zw.runJobs(clock);
     }
   } catch (err) {

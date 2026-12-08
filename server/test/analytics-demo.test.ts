@@ -72,4 +72,11 @@ describe.runIf(ZAEHLWERK)('module on under internal-betrvg', () => {
     expect(await (await loader()).loadAnalyticsDemoHistory()).toMatchObject({ days: 0, skipped: 28, views: 0, events: 0 });
     expect(JSON.stringify(await stats('metrics=events&dimension=name&period=28d'))).toBe(before);
   });
+
+  it('in the first minutes after midnight, the day just ended is not recorded: it could not be closed yet', async () => {
+    const DAY = 86_400_000;
+    const justAfterMidnight = (Math.floor(Date.now() / DAY) + 1) * DAY + 2 * 60_000; // tomorrow 00:02 UTC
+    // the 28 days end with the day before the one just ended: today's day stays untouched, every other day was loaded
+    expect(await (await loader()).loadAnalyticsDemoHistory(justAfterMidnight)).toMatchObject({ days: 0, skipped: 28, events: 0 });
+  });
 });
