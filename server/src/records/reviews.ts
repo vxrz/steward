@@ -11,6 +11,7 @@ import {
   type RecordMeasures,
   type TimelineCandidate,
   type TimelineCandidates,
+  changeOf,
 } from '@sm/shared';
 import { db } from '../db.js';
 import { audit, queryAudit } from '../audit.js';
@@ -55,6 +56,8 @@ export const measureInput = z
   })
   .strict();
 export type MeasureInput = z.infer<typeof measureInput>;
+/** A change to a measure: the keys it names, nothing filled in. */
+export const measureChange = changeOf(measureInput).strict();
 
 interface MeasureRow {
   id: string;
@@ -162,7 +165,7 @@ export function measureNamesOutsiders(recordId: string, measureId: string | null
     const input = measureInput.parse(body);
     return outsidersOf(measureGrant(r, [], input.owners, input.title));
   }
-  const input = measureInput.partial().strict().parse(body);
+  const input = measureChange.parse(body);
   if (!input.owners) return [];
   const m = measureRow(r.id, measureId);
   return outsidersOf(measureGrant(r, parseJson<string[]>(m.owners, []), input.owners, m.title));

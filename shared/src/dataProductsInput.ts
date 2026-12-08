@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CIA_COLORS, CIA_LEVEL_KEY_RE, CIA_LIMITS } from './catalogue.js';
 import { isoCurrencyCode } from './costs.js';
+import { changeOf } from './zodChange.js';
 import {
   DATA_AGREEMENT_KINDS,
   DATA_CHECK_PURPOSES,
@@ -358,8 +359,8 @@ export const dataElementInput = z
 export type DataElementInput = z.input<typeof dataElementInput>;
 
 /** An element's people's fields: what a discovery never overwrites (the re-import rule of ADR 0019). */
-export const dataElementUpdate = dataElementInput
-  .pick({
+export const dataElementUpdate = changeOf(
+  dataElementInput.pick({
     displayName: true,
     layer: true,
     description: true,
@@ -368,8 +369,8 @@ export const dataElementUpdate = dataElementInput
     componentId: true,
     plantSink: true,
     apiRef: true,
-  })
-  .partial()
+  }),
+)
   .extend({
     environment: environment().optional(),
     qualifiedName: z.string().trim().min(1).max(L.qualifiedName).optional(),
