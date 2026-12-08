@@ -26,7 +26,7 @@ The format follows [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/),
 
 - **Machine blueprints**: the data points mapped to a signal were cut off at the bottom and overlapped when they wrapped, the Signal column was too narrow and the Actions column header was cut off. The data points now fit their text and wrap, long names break instead of being squeezed, and the column header of the actions is hidden visually but still read by screen readers.
 
-- **Industrial Edge suggestions: the focus after _Confirm_ or _Dismiss_**: when the card went, the focus was meant to move to the next suggestion's first button (to the section heading after the last one, and to the first suggestion after _Suggest dismissed ones again_). On a slow browser it was sometimes set before the list had rendered again – on the card that was about to go – and was lost. It now moves once the refreshed list has rendered, to the suggestion that followed the one that went.
+- **Industrial Edge suggestions: the focus after _Confirm_, _Dismiss_ and _Suggest dismissed ones again_**: the focus moves to the next suggestion's first button (to the first suggestion after _Suggest dismissed ones again_) only once the refreshed list has rendered. Before, on a slow browser it could be set too early, on the card that was being removed, and was lost.
 
 ### Security
 

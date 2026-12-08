@@ -53,6 +53,8 @@ test.describe('edge devices', () => {
     await inbox.getByRole('button', { name: 'Suggest dismissed ones again' }).click();
     await expect(page.getByText('The dismissed suggestions are suggested again')).toBeVisible();
     await expect(databus).toBeVisible();
+    // the button went: the focus is on the first suggestion's first button
+    await expect(inbox.getByTestId('edge-suggestion').first().getByRole('button').first()).toBeFocused();
     await page.setViewportSize({ width: 390, height: 844 });
     await expectNoHorizontalScroll(page);
   });
