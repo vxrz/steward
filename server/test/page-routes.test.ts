@@ -11,6 +11,12 @@ import { PAGE_ROUTES, accessModule, MODULES, pageRouteOf, pageViewRoute, type Mo
  * template can carry a name, and which pages a navigation reports.
  */
 
+// the optional package (the CI job without optional packages runs without it); any other failure to load it fails
+const zaehlwerk = await import('zaehlwerk').catch((err: unknown) => {
+  if ((err as { code?: unknown }).code === 'ERR_MODULE_NOT_FOUND') return null;
+  throw err;
+});
+
 const APP = path.resolve(import.meta.dirname, '../../web/src/App.tsx');
 
 interface AppRoute {
@@ -98,6 +104,13 @@ describe('the page routes of usage analytics', () => {
         `${r.path} gated by ${id}`,
       ).toBeNull();
     }
+  });
+});
+
+describe('the page routes and Zählwerk', () => {
+  it.skipIf(!zaehlwerk)("every template passes Zählwerk's own rule for a route template", () => {
+    const refused = PAGE_ROUTES.filter((r) => !zaehlwerk!.isRouteTemplate(r));
+    expect(refused).toEqual([]);
   });
 });
 

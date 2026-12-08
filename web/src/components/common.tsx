@@ -163,14 +163,27 @@ export function SeverityBadge({ severity, size = 'xs' }: { severity: string; siz
  * and, on detail pages, the way back to the parent pages (`back`). On narrow screens the actions wrap
  * below the title instead of squeezing it.
  */
-export function PageHeader({ title, description, actions, back }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: Crumb | Crumb[] }) {
+export function PageHeader({
+  title,
+  titleId,
+  description,
+  actions,
+  back,
+}: {
+  title: ReactNode;
+  /** The id of the title, for a region that is named by it (`aria-labelledby`) */
+  titleId?: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  back?: Crumb | Crumb[];
+}) {
   const crumbs = back ? (Array.isArray(back) ? back : [back]) : [];
   return (
     <>
       {crumbs.length > 0 && <BackLinks crumbs={crumbs} />}
       <Group justify="space-between" align="flex-start" mb="md" wrap="wrap" gap="sm">
         <Box style={{ minWidth: 0, flex: '1 1 18rem' }}>
-          <Title order={1} fz={{ base: 'h3', sm: 'h2' }} style={{ overflowWrap: 'anywhere' }}>
+          <Title order={1} id={titleId} fz={{ base: 'h3', sm: 'h2' }} style={{ overflowWrap: 'anywhere' }}>
             {title}
           </Title>
           {description && (
