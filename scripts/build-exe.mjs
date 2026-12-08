@@ -80,8 +80,10 @@ await build({
   minify: false,
   sourcemap: false,
   legalComments: 'none',
-  // Browser automation needs a separate Playwright installation; not embedded.
-  external: ['playwright', 'playwright-core', 'chromium-bidi', 'electron'],
+  // Browser automation needs a separate Playwright installation; not embedded. Zählwerk (usage analytics) reads its
+  // profiles, migrations and dashboard from files next to its modules, which are not in the executable: left out, the
+  // module is not offered there (server/src/analytics/state.ts), as without the optional package.
+  external: ['playwright', 'playwright-core', 'chromium-bidi', 'electron', 'zaehlwerk'],
   // the Kafka client's WebAssembly helpers read native.wasm from disk next to the module, which is not there in the
   // executable; its "bundled" variant carries the same module inline
   alias: { '@platformatic/wasm-utils': '@platformatic/wasm-utils/bundled' },
