@@ -100,14 +100,17 @@ Nothing team-scoped and nothing personal is recorded: no process, platform, team
   - `trigger`, as the engine has it;
   - `via`: `ui`, `api` or `mcp`.
 
-  Today the origin carries only the trigger, so `via` is a small additive change: an optional value passed to `engine.start` and into the `run.started` event. It is neither persisted nor hashed, so `engine-contract.test.ts` and the golden hashes stay unchanged; #339 verifies this. Runs started over MCP keep the trigger `manual`. Debug runs, test runs and dry runs are not recorded.
+  Today the origin carries only the trigger, so `via` is a small additive change: an optional value passed to `engine.start` and into the `run.started` event. It is neither persisted nor hashed, so `engine-contract.test.ts` and the golden hashes stay unchanged; #339 verifies this. Runs started over MCP keep the trigger `manual`. Debug runs, test runs and dry runs are not recorded, nor are sub-processes: the run that started one is counted, and a sub-process carries that run's actor, so a scheduled run's children would otherwise count the schedule's owner as a person starting runs.
+
+  A start by a schedule, a monitor or a webhook is `process.run_started_automatically` with `trigger` only (#341, Zählwerk 0.2.2); one a person sets off – _Run now_ on a schedule, a webhook's test call from the web app – carries `via` and stays `process.run_started`. No person is behind it, so Steward declares it as an event without a person (`eventsWithoutPerson`): Zählwerk records it without a visitor and counts it exactly, also below k. Before, it counted as zero people and stayed hidden under `internal-betrvg`. A webhook is called by another system, so who set it off there stays opaque to Steward, and Steward's own audit log already names who set up a webhook trigger. Every other start, the ones a person makes, keeps the minimum of k.
 
 - **Set-up steps.** These are instance-wide facts, recorded where each action succeeds:
   - `setup.vault_unlocked`;
   - `setup.sso_configured`;
   - `setup.first_platform`;
   - `setup.first_process`.
-- **Allow-list.** The property allow-list is `process.run_started: [trigger, via]`. Nothing else leaves an event.
+- **Allow-list.** The property allow-list is `process.run_started: [trigger, via]` and `process.run_started_automatically: [trigger]`. Nothing else leaves an event.
+- **Who counts as one person.** Steward passes Zählwerk the user id behind a page view (the signed-in user) and behind a run start (the run's actor) through `identify` (#341). Zählwerk uses it only for the visitor hash, salted per day; it stores neither the id nor the address or browser. Without it, colleagues behind one office address with the same browser would count as one visitor a day, and run starts, which carry no request, as nobody.
 
 ### Who sees it: Steward's permissions
 

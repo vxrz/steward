@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setup, startTestServer, type TestServer } from './helpers.js';
 
 /**
- * What usage analytics records besides page views (ADR 0043, #339): `process.run_started` from the `run.started` event
- * (trigger and via only) and the four set-up steps, each once. Every call is a no-op while the module is off. Runs on
+ * What usage analytics records besides page views (ADR 0043, #339, #341): `process.run_started` from the `run.started`
+ * event (trigger and via only) with the person who started the run, `process.run_started_automatically` for a start by a
+ * schedule, a monitor or a webhook without a person, and the four set-up steps, each once. Every call is a no-op while the module is off. Runs on
  * SQLite and, with SM_TEST_DATABASE_URL, on PostgreSQL. Test runs answer from recordings; nothing leaves the process.
  */
 
@@ -34,6 +35,13 @@ async function events(): Promise<Recorded[]> {
     .map((r) => ({ name: r.name, props: typeof r.props === 'string' ? JSON.parse(r.props) : ((r.props as Record<string, unknown> | null) ?? null) }));
 }
 const named = async (name: string) => (await events()).filter((e) => e.name === name);
+/** The distinct visitor hashes Zählwerk stored for an event or a page (null: recorded without a visitor). */
+async function visitorsOf(name: string): Promise<(string | null)[]> {
+  const { db } = await import('../src/db.js');
+  return db()
+    .all<{ visitor: string | null }>('SELECT DISTINCT visitor FROM zw_events WHERE name = ?', name)
+    .map((r) => r.visitor);
+}
 // how often each set of props was recorded: events within one timestamp come back in any order (PostgreSQL)
 const tally = async (name: string) => {
   const counts: Record<string, number> = {};
@@ -185,6 +193,113 @@ describe.runIf(ZAEHLWERK)('module on', () => {
     expect(after[mcp]).toBe((tallied[mcp] ?? 0) + 1);
     const everything = JSON.stringify(await events());
     for (const secret of ['Analytics probe', 'Probe API', 'admin', platformId, processId]) expect(everything).not.toContain(secret);
+  });
+
+  it('a start by a schedule, a monitor or a webhook is an automatic start, recorded without a visitor', async () => {
+    const processId = (await s.api('GET', '/processes')).find((p: { name: string }) => p.name === 'Analytics probe').id;
+    const before = await tally('process.run_started_automatically');
+    const manualBefore = (await named('process.run_started')).length;
+    const { engine } = await import('../src/engine/index.js');
+    for (const trigger of ['schedule', 'monitor', 'webhook'] as const)
+      await engine().start({ processId, inputs: {}, bindings: { api: platformId }, mode: 'live', actor: 'admin', origin: { trigger } });
+    await vi.waitFor(async () => expect((await named('process.run_started_automatically')).length).toBe(Object.values(before).reduce((a, b) => a + b, 0) + 3));
+    const after = await tally('process.run_started_automatically');
+    for (const trigger of ['schedule', 'monitor', 'webhook']) {
+      const key = JSON.stringify({ trigger });
+      expect(after[key], trigger).toBe((before[key] ?? 0) + 1);
+    }
+    await settled();
+    expect(await named('process.run_started')).toHaveLength(manualBefore);
+    // no person behind it: Zählwerk stores no visitor, so it counts exactly (eventsWithoutPerson)
+    expect(await visitorsOf('process.run_started_automatically')).toEqual([null]);
+  });
+
+  it("Run now on a schedule is the person's start, not the schedule's", async () => {
+    const processId = (await s.api('GET', '/processes')).find((p: { name: string }) => p.name === 'Analytics probe').id;
+    const sch = await s.api('POST', '/schedules', {
+      name: 'Analytics hourly',
+      processId,
+      cron: '0 * * * *',
+      inputs: {},
+      bindings: { api: platformId },
+      enabled: false,
+    });
+    const automatic = (await named('process.run_started_automatically')).length;
+    const key = JSON.stringify({ trigger: 'schedule', via: 'ui' });
+    const before = (await tally('process.run_started'))[key] ?? 0;
+    const { id } = await s.api('POST', `/schedules/${sch.id}/run`);
+    await s.waitRun(id, ['succeeded', 'failed', 'cancelled']);
+    await vi.waitFor(async () => expect((await tally('process.run_started'))[key] ?? 0).toBe(before + 1));
+    expect(await named('process.run_started_automatically')).toHaveLength(automatic);
+    const { db } = await import('../src/db.js');
+    expect(
+      db().get<{ visitor: string | null }>("SELECT visitor FROM zw_events WHERE name = 'process.run_started' ORDER BY id DESC LIMIT 1")!.visitor,
+    ).not.toBeNull();
+  });
+
+  it("a webhook's test call from the web app is a person's start, not the webhook's", async () => {
+    const processId = (await s.api('GET', '/processes')).find((p: { name: string }) => p.name === 'Analytics probe').id;
+    const hook = await s.api('POST', '/triggers', {
+      name: 'Analytics hook',
+      processId,
+      enabled: true,
+      dryRun: false,
+      inputMapping: {},
+      bindings: { api: platformId },
+      authMode: 'token',
+      allowedCidrs: [],
+      allowedHeaders: [],
+      rateLimitPerMinute: 60,
+      dedupeSeconds: 0,
+      skipIfRunning: false,
+    });
+    const automatic = (await named('process.run_started_automatically')).length;
+    const key = JSON.stringify({ trigger: 'webhook', via: 'ui' });
+    const before = (await tally('process.run_started'))[key] ?? 0;
+    await s.api('POST', `/triggers/${hook.trigger.id}/test`, { payload: {}, dryRun: false });
+    await vi.waitFor(async () => expect((await tally('process.run_started'))[key] ?? 0).toBe(before + 1));
+    await settled();
+    expect(await named('process.run_started_automatically')).toHaveLength(automatic);
+  });
+
+  it("a sub-process is not a start of its own, and a run's actor that is no user counts nobody", async () => {
+    const { emit } = await import('../src/events.js');
+    const { runAs } = await import('../src/auth/context.js');
+    const { findUserByName, toAuthUser } = await import('../src/auth/users.js');
+    const base = { processId: 'proc_x', processName: 'Analytics probe', dryRun: false, mode: 'live' as const, debug: null };
+    const before = { manual: (await named('process.run_started')).length, automatic: (await named('process.run_started_automatically')).length };
+    // a child of a scheduled run carries the schedule owner's name as its actor
+    emit('run.started', { ...base, runId: 'run_child', actor: 'admin', trigger: 'subprocess' });
+    // inside the admin's request, a start by an actor that is no user must not borrow the request's user
+    await runAs(toAuthUser(findUserByName('admin')!), async () =>
+      emit('run.started', { ...base, runId: 'run_nobody', actor: 'nobody-here', trigger: 'manual' }),
+    );
+    await vi.waitFor(async () => expect(await named('process.run_started')).toHaveLength(before.manual + 1));
+    await settled();
+    expect(await named('process.run_started_automatically')).toHaveLength(before.automatic);
+    const { db } = await import('../src/db.js');
+    const last = db().get<{ visitor: string | null }>("SELECT visitor FROM zw_events WHERE name = 'process.run_started' ORDER BY id DESC LIMIT 1")!;
+    expect(last.visitor).toBeNull();
+  });
+
+  it('a manual start counts the person who started it: the same visitor as their page views, never their id', async () => {
+    const processId = (await s.api('GET', '/processes')).find((p: { name: string }) => p.name === 'Analytics probe').id;
+    await s.api('POST', '/analytics/collect', { route: '/runs' });
+    const { engine } = await import('../src/engine/index.js');
+    const { runAs } = await import('../src/auth/context.js');
+    const { findUserByName, toAuthUser } = await import('../src/auth/users.js');
+    const admin = findUserByName('admin')!;
+    const before = (await named('process.run_started')).length;
+    // a run carries its actor: the visitor is theirs, whoever's request the start happens to run in
+    await runAs(toAuthUser(admin), () =>
+      engine().start({ processId, inputs: {}, bindings: { api: platformId }, mode: 'live', actor: 'admin', origin: { trigger: 'manual' }, via: 'mcp' }),
+    );
+    await vi.waitFor(async () => expect(await named('process.run_started')).toHaveLength(before + 1));
+    const { db } = await import('../src/db.js');
+    const start = db().get<{ visitor: string | null }>("SELECT visitor FROM zw_events WHERE name = 'process.run_started' ORDER BY id DESC LIMIT 1")!.visitor;
+    expect(start).not.toBeNull();
+    expect(await visitorsOf('/runs')).toEqual([start]);
+    expect(JSON.stringify(db().all('SELECT * FROM zw_events'))).not.toContain(admin.id);
   });
 
   it('via stays out of the record, the audit entry and the protocol hash', async () => {

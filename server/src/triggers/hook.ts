@@ -311,6 +311,8 @@ export async function handleHook(req: HookRequest): Promise<HookResponse> {
         mode: r.dry_run || test?.dryRun ? 'dry' : 'live',
         actor: owner.user.username,
         origin: { trigger: 'webhook', webhook: { triggerId: r.id, triggerName: r.name, test: !!test } },
+        // a test call is sent by a person from the web app (usage analytics counts it as theirs, not as a webhook's)
+        ...(test ? { via: 'ui' as const } : {}),
       }),
     ));
   } catch (e) {

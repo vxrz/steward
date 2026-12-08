@@ -10,14 +10,14 @@ _Purpose: to be filled in by the operator._
 
 - Profile `product` (Customer-facing apps). A setting that would weaken it is refused when the application starts.
 - No view shows data for one person.
-- No evaluation shows a figure for a group of fewer than 5 distinct visitors (for the limits of this, see 5).
+- No evaluation shows a figure for a group of fewer than 5 distinct visitors (for the limits of this, see 5). Events with no person behind them are the exception (see 2 and 5).
 
 ## 2. Data recorded
 
 - **Time:** recorded. Truncated to the hour (UTC).
 - **Page or event:** recorded. The route template of a page (for example `/items/:id`), or the name of an event.
 - **Event properties:** recorded. Only the allowed keys listed below; values are short texts, numbers or yes/no.
-- **Visitor:** recorded. A hash of IP address and user agent, salted with a random value that is replaced every day; it cannot link a person across days.
+- **Visitor:** recorded. A hash of the user id passed by the application, or else IP address and user agent, salted with a random value that is replaced every day; it cannot link a person across days.
 - **Referrer:** recorded. The host name only, never the path.
 - **Country:** not recorded.
 - **Device class:** recorded. Desktop, mobile or tablet, from the user agent; no browser versions.
@@ -30,6 +30,7 @@ _Purpose: to be filled in by the operator._
 **Events**
 
 - Event `process.run_started`: properties `trigger`, `via`.
+- Event `process.run_started_automatically`: no person behind it, so recorded without a visitor; properties `trigger`.
 - Event `setup.first_platform`: no properties.
 - Event `setup.first_process`: no properties.
 - Event `setup.sso_configured`: no properties.
@@ -49,6 +50,8 @@ _Purpose: to be filled in by the operator._
 
 Property values are passed by the application. The operator makes sure they contain no personal data. Any property not listed under 2 is dropped when it arrives.
 
+The operator declares which events have no person behind them (marked under 2) and makes sure that no person causes them. Such an event is recorded without reading the request: no IP address, user agent or user id.
+
 ## 4. Retention and deletion
 
 - Single events with their visitor hash: 30 days.
@@ -64,6 +67,7 @@ Property values are passed by the application. The operator makes sure they cont
 - Smallest time unit in any answer: one hour.
 - k = 5 (the profile requires at least 1).
 - Rows for fewer than k visitors are shown without numbers. Where such a row could be worked out from the others, a further row is shown without numbers as well.
+- Events with no person behind them (`process.run_started_automatically`) are counted exactly, also below k. A row that also counts other events follows k.
 - This holds within one evaluation. Comparing different evaluations of the same days (for example a total and a breakdown) can show the sum of hidden figures, and in some cases one hidden figure. k is the main protection; it can be raised.
 - Visitors over several days are counted as visitor-days, because a person cannot be linked from one day to the next.
 - One question covers at most 366 days.
@@ -75,5 +79,5 @@ Property values are passed by the application. The operator makes sure they cont
 
 ## 7. Configuration
 
-- Zählwerk 0.2.1, profile `product`, application `steward`.
-- Fingerprint: `sha256:b8273330b8ec72647091a4f49458b375d2d759a6663746838baa927e04078235`. If the running configuration has a different fingerprint, this description no longer applies.
+- Zählwerk 0.2.2, profile `product`, application `steward`.
+- Fingerprint: `sha256:bf8331d75ae065449c7cdd45dfdfb2be7edc420c48d64f4fa3b202eaaad75033`. If the running configuration has a different fingerprint, this description no longer applies.

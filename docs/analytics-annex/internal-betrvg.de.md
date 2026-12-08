@@ -10,14 +10,14 @@ _Zweck: vom Betreiber zu ergänzen._
 
 - Profil `internal-betrvg` (von Beschäftigten genutzte Werkzeuge). Eine Einstellung, die es abschwächen würde, wird beim Start der Anwendung abgewiesen.
 - Keine Ansicht zeigt Daten zu einer einzelnen Person.
-- Keine Auswertung zeigt eine Zahl für eine Gruppe von weniger als 5 verschiedenen Besuchern (zu den Grenzen siehe 5.).
+- Keine Auswertung zeigt eine Zahl für eine Gruppe von weniger als 5 verschiedenen Besuchern (zu den Grenzen siehe 5.). Ausgenommen sind Ereignisse ohne Person dahinter (siehe 2. und 5.).
 
 ## 2. Erfasste Daten
 
 - **Zeitpunkt:** erfasst. Auf den Tag gekürzt (UTC).
 - **Seite oder Ereignis:** erfasst. Die Routenvorlage einer Seite (zum Beispiel `/items/:id`) oder der Name eines Ereignisses.
 - **Eigenschaften von Ereignissen:** erfasst. Nur die unten genannten zugelassenen Schlüssel; Werte sind kurze Texte, Zahlen oder ja/nein.
-- **Besucher:** erfasst. Ein Hashwert aus IP-Adresse und User-Agent, gesalzen mit einem Zufallswert, der täglich ersetzt wird; er kann eine Person nicht über Tage hinweg verknüpfen.
+- **Besucher:** erfasst. Ein Hashwert aus der von der Anwendung übergebenen Benutzerkennung, sonst aus IP-Adresse und User-Agent, gesalzen mit einem Zufallswert, der täglich ersetzt wird; er kann eine Person nicht über Tage hinweg verknüpfen.
 - **Verweisende Seite:** nicht erfasst.
 - **Land:** nicht erfasst.
 - **Geräteklasse:** erfasst. Desktop, Mobilgerät oder Tablet, aus dem User-Agent; keine Browserversionen.
@@ -30,6 +30,7 @@ _Zweck: vom Betreiber zu ergänzen._
 **Ereignisse**
 
 - Ereignis `process.run_started`: Eigenschaften `trigger`, `via`.
+- Ereignis `process.run_started_automatically`: ohne Person dahinter, daher ohne Besucher erfasst; Eigenschaften `trigger`.
 - Ereignis `setup.first_platform`: keine Eigenschaften.
 - Ereignis `setup.first_process`: keine Eigenschaften.
 - Ereignis `setup.sso_configured`: keine Eigenschaften.
@@ -50,6 +51,8 @@ _Zweck: vom Betreiber zu ergänzen._
 
 Werte von Eigenschaften übergibt die Anwendung. Der Betreiber stellt sicher, dass sie keine personenbezogenen Daten enthalten. Jede Eigenschaft, die unter 2. nicht genannt ist, wird beim Eingang verworfen.
 
+Welche Ereignisse keine Person dahinter haben, legt der Betreiber fest (unter 2. gekennzeichnet); er stellt sicher, dass keine Person sie auslöst. Ein solches Ereignis wird erfasst, ohne die Anfrage zu lesen: ohne IP-Adresse, User-Agent und Benutzerkennung.
+
 ## 4. Aufbewahrung und Löschung
 
 - Einzelne Ereignisse mit ihrem Besucher-Hashwert: bis zum Tagesabschluss kurz nach Mitternacht UTC. Danach bleiben nur Tageszahlen.
@@ -65,6 +68,7 @@ Werte von Eigenschaften übergibt die Anwendung. Der Betreiber stellt sicher, da
 - Kleinste Zeiteinheit einer Antwort: ein Tag.
 - k = 5 (das Profil verlangt mindestens 5).
 - Zeilen mit weniger als k Besuchern werden ganz weggelassen und weder angezeigt noch mitgezählt. Ließe sich eine weggelassene Zeile aus den übrigen errechnen, wird eine weitere Zeile ebenfalls weggelassen.
+- Ereignisse ohne Person dahinter (`process.run_started_automatically`) werden genau gezählt, auch unter k. Eine Zeile, die auch andere Ereignisse zählt, folgt k.
 - Das gilt innerhalb einer Auswertung. Ein Vergleich verschiedener Auswertungen derselben Tage (zum Beispiel einer Summe und einer Aufschlüsselung) kann die Summe verborgener Zahlen zeigen, in manchen Fällen auch eine einzelne verborgene Zahl. k ist der wichtigste Schutz; es kann erhöht werden.
 - Besucher über mehrere Tage werden als Besuchertage gezählt, weil eine Person nicht von einem Tag zum nächsten verknüpft werden kann.
 - Eine Abfrage umfasst höchstens 366 Tage.
@@ -77,5 +81,5 @@ Werte von Eigenschaften übergibt die Anwendung. Der Betreiber stellt sicher, da
 
 ## 7. Konfiguration
 
-- Zählwerk 0.2.1, Profil `internal-betrvg`, Anwendung `steward`.
-- Fingerprint: `sha256:cf48308856c41c96b96c0f8eac65bf41c77b5cab20a41cec569b3f8d2ec3a5fb`. Hat die laufende Konfiguration einen anderen Fingerprint, gilt diese Beschreibung nicht mehr.
+- Zählwerk 0.2.2, Profil `internal-betrvg`, Anwendung `steward`.
+- Fingerprint: `sha256:fcac46c5fa9bd47a0a92669ab5fbc3e7209a6262413049d3dad7bc43ddc87a6e`. Hat die laufende Konfiguration einen anderen Fingerprint, gilt diese Beschreibung nicht mehr.
