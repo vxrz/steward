@@ -145,6 +145,8 @@ Otherwise _Settings → Modules_ says why it is not offered, and it cannot be sw
 
 **Switching off** only stops recording and answering. The job `analytics` (rollup, day close, retention; every 15 minutes) keeps running while a profile is stored – also while the module is off, not offered or pinned to another profile – so raw events and day salts are deleted at day close and figures expire at the end of their retention. If the package is removed while data is stored, nothing can clean up: _Settings → Modules_ and the start-up log say so.
 
+**Walkthrough.** The four questions on the dashboard in demo mode, with screenshots and the limits of k = 5: [ANALYTICS-WALKTHROUGH.md](ANALYTICS-WALKTHROUGH.md). Loading the demo data while the module is on records 28 days of invented use (`server/src/analytics/demo.ts`).
+
 **Delete analytics data** (_Settings → Modules_, `DELETE /api/settings/analytics/data`): empties Zählwerk's tables, clears the stored profile and switches the module off, in one transaction. It needs an administrator in a signed-in session and a step-up (control point `analytics.delete`), is audited as `analytics.data_deleted`, and works while the module is off or not offered, and without the package – the tables are found by their `zw_` prefix.
 
 **Storage.** Zählwerk's tables (`zw_events`, `zw_salt`, `zw_rollup_hour`, `zw_rollup_day`, `zw_access_log`, `zw_meta`) are in Steward's database, on SQLite and PostgreSQL, created by Zählwerk's own migrations at the first switch-on. Backups include them; migration packages do not carry them ([MIGRATION.md](MIGRATION.md)).

@@ -120,6 +120,30 @@ test.describe('usage analytics page (own server)', () => {
     await expect(sidebar(page).getByRole('link', { name: 'Usage analytics' })).toBeVisible();
   });
 
+  test('loading the demo data with the module on fills the dashboard: page views and run starts, not the empty state', async ({ browser }) => {
+    test.setTimeout(120_000);
+    // the demo was loaded before the switch-on; loading it again records the invented history (analytics/demo.ts)
+    await srv.api('POST', '/demo/setup', {});
+    const page = await open(browser);
+    await page.goto('/system/analytics');
+    const board = page.locator('zaehlwerk-dashboard');
+    await board.getByRole('tab', { name: 'Pages' }).click();
+    await expect(board.getByText('/runs/:id').first()).toBeVisible();
+    await expect(board.getByText('/processes', { exact: true }).first()).toBeVisible();
+    await board.getByRole('tab', { name: 'Events' }).click();
+    await board.getByText('process.run_started', { exact: true }).first().click();
+    const byTrigger = board.getByRole('table', { name: 'By trigger' });
+    await expect(byTrigger.getByText('manual', { exact: true })).toBeVisible();
+    // runs that start on their own: no person, so shown on every day whatever k is
+    // opening an event filters the board by it: the filter goes before the next event is opened
+    await board.getByRole('button', { name: 'Remove filter Event: process.run_started' }).click();
+    await board.getByText('process.run_started_automatically', { exact: true }).first().click();
+    await expect(board.getByRole('rowheader', { name: 'schedule' })).toHaveCount(1, { timeout: 30_000 });
+    // a page nobody opens is not listed as used, but as unused
+    await board.getByRole('tab', { name: 'Unused' }).click();
+    await expect(board.getByText('/plant/map', { exact: true })).toBeVisible();
+  });
+
   test("an administrator opens the page: the component, in the app's look, with the app's language and scheme", async ({ browser }) => {
     test.setTimeout(120_000);
     const page = await open(browser);
