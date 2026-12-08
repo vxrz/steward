@@ -47,9 +47,14 @@ test('the four questions of the usage analytics walkthrough', async ({ browser }
     await board.getByText('process.run_started', { exact: true }).first().click();
     await expect(board.getByRole('region', { name: 'By trigger' })).toBeVisible();
     await shot('how-runs-start');
+    // opening an event filters the board by it: the filter goes before the next event is opened
+    await board.getByRole('button', { name: 'Remove filter Event: process.run_started' }).click();
+    await board.getByText('process.run_started_automatically', { exact: true }).first().click();
+    await expect(board.getByRole('rowheader', { name: 'schedule' })).toHaveCount(1, { timeout: 30_000 });
+    await shot('runs-starting-on-their-own');
 
-    // 3. how far set-up gets: the set-up steps are recorded once, without a visitor, so they stay below k – the
-    // dashboard lists them as known events with no row
+    // 3. how far set-up gets: the set-up steps are recorded once, by one person, so they stay below k – the dashboard
+    // lists them as known events with no row
     await board.getByRole('tab', { name: 'Unused' }).click();
     await expect(board.getByText('/plant/map', { exact: true })).toBeVisible();
     // 4. what is never used (or used by fewer than k people on every day): the known pages with no row

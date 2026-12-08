@@ -4,7 +4,7 @@ import { setup, startTestServer, type TestServer } from './helpers.js';
 /**
  * The demo history of usage analytics (ADR 0043, #341): under internal-betrvg Zählwerk shows closed days only and hides
  * rows below k, so loading the demo data records a few weeks of invented use through a temporary instance with its own
- * clock. Nothing is recorded while the module is off; loading twice is safe.
+ * clock. Nothing is recorded while the module is off; loading twice is safe, also for the runs without a person.
  */
 
 process.env.SM_GATUS_AUTOSTART = '0';
@@ -58,9 +58,13 @@ describe.runIf(ZAEHLWERK)('module on under internal-betrvg', () => {
 
     const starts = (await stats('metrics=events&dimension=prop.trigger&filter.name=process.run_started&period=28d')).rows;
     expect(starts.length).toBeGreaterThan(0);
-    expect(starts.every((r) => r['prop.trigger'] === 'manual')).toBe(true); // runs without a person have no visitor: below k
+    expect(starts.map((r) => r['prop.trigger'])).toEqual(['manual']); // a person's start; the others are their own event
     const via = (await stats('metrics=events&dimension=prop.via&filter.name=process.run_started&period=28d')).rows;
     expect(via.map((r) => r['prop.via']).sort()).toEqual(['api', 'ui']); // MCP starts: fewer than k people a day, hidden
+
+    // runs that start on their own have no person: counted exactly, on every day, whatever k is
+    const automatic = (await stats('metrics=events&dimension=prop.trigger&filter.name=process.run_started_automatically&period=28d')).rows;
+    expect(Object.fromEntries(automatic.map((r) => [r['prop.trigger'], Number(r.events)]))).toEqual({ schedule: 6 * 28, webhook: 3 * 28, monitor: 2 * 28 });
   });
 
   it('loading twice is safe: closed days stay as they are', async () => {

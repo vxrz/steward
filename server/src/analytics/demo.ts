@@ -1,7 +1,7 @@
 import { PAGE_ROUTES } from '@sm/shared';
 import { logger } from '../log.js';
 import { moduleEnabled } from '../modules/registry.js';
-import { zaehlwerkDatabase, zaehlwerkOptions } from './instance.js';
+import { exclusiveAnalytics, zaehlwerkDatabase, zaehlwerkOptions } from './instance.js';
 import { loadZaehlwerk, storedProfile } from './state.js';
 
 /**
@@ -12,16 +12,21 @@ import { loadZaehlwerk, storedProfile } from './state.js';
  *   - a separate, temporary Zählwerk instance on the same database, with the live options (`zaehlwerkOptions`) and a
  *     clock of its own (`now`), so the live instance and its real clock are untouched and nothing is back-dated by
  *     editing a table;
- *   - invented visitors only. Steward configures no `identify`, so Zählwerk derives a visitor from the address and the
- *     user agent – these are documentation addresses (RFC 5737: 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) and
- *     invented user agents, never a real client;
+ *   - invented people only. Live, Zählwerk counts a person by the user id (`identify`, instance.ts); here `identify`
+ *     returns an invented id (`demo-person-01` …) carried on the request, so no user of the installation is counted;
+ *   - a run started by a schedule, a webhook or a monitor is `process.run_started_automatically`, with no person, as
+ *     live (runs.ts): Zählwerk counts it exactly, whatever k is;
  *   - each day is closed with `runJobs` right after it, like the live job does, so the daily rollups exist and the raw
  *     events and the day's salt are gone;
  *   - seeded: the same figures every time.
  *
+ * It runs alone (`exclusiveAnalytics`): switching the module or deleting the data waits for it, and so does the job
+ * `analytics`, which opens the live instance before it closes a day.
+ *
  * Loading twice is safe: a closed day has no salt and never gets one again, so Zählwerk refuses its events
  * (`day_closed`) and the day is skipped. A day the live job already closed (it moves its marker to yesterday as soon as
- * it runs) cannot be filled in either – that is Zählwerk's rule, not worked around here.
+ * it runs) cannot be filled in either – that is Zählwerk's rule, not worked around here. A load that fails part-way
+ * leaves the days it closed; the rest cannot be filled in afterwards (delete the analytics data and load again).
  */
 
 const DAY_MS = 86_400_000;
@@ -30,12 +35,19 @@ const GRACE_MS = 5 * 60_000; // Zählwerk closes a day this long after its end
 /** How many days of history, ending yesterday. */
 export const DEMO_HISTORY_DAYS = 28;
 
-/** Invented visitors: a documentation address and an invented user agent each. */
-const VISITORS: readonly { ip: string; ua: string }[] = [
-  ...['192.0.2.11', '192.0.2.12', '192.0.2.13', '192.0.2.14'].map((ip, i) => ({ ip, ua: `DemoBrowser/1.${i} (invented; desk)` })),
-  ...['198.51.100.21', '198.51.100.22', '198.51.100.23'].map((ip, i) => ({ ip, ua: `DemoBrowser/2.${i} (invented; laptop)` })),
-  ...['203.0.113.31', '203.0.113.32', '203.0.113.33'].map((ip, i) => ({ ip, ua: `DemoBrowser/3.${i} (invented; tablet)` })),
-];
+/** The invented person a request of the demo history stands for (read by the temporary instance's `identify`). */
+const DEMO_PERSON = Symbol('steward.analytics.demoPerson');
+interface DemoRequest {
+  [DEMO_PERSON]: string;
+}
+const demoPerson = (request: unknown): string | null =>
+  request && typeof request === 'object' && DEMO_PERSON in request ? (request as DemoRequest)[DEMO_PERSON] : null;
+
+/** Ten invented people: an invented id and an invented user agent each. */
+const PEOPLE: readonly { id: string; ua: string }[] = Array.from({ length: 10 }, (_, i) => ({
+  id: `demo-person-${String(i + 1).padStart(2, '0')}`,
+  ua: `DemoBrowser/1.${i} (invented)`,
+}));
 
 /** The share of the visitors that open the page on a working day. Pages not listed are never opened. */
 const PAGES: readonly (readonly [route: string, share: number, views: number])[] = [
@@ -57,18 +69,18 @@ const PAGES: readonly (readonly [route: string, share: number, views: number])[]
   ['/compliance/soa', 0.06, 1],
 ];
 
-/**
- * How runs start: the trigger and the way, with the share of the visitors starting one on a working day. A run started
- * by a schedule, a webhook or a monitor has no person behind it – like the live code, those carry no request, so they
- * are recorded without a visitor.
- */
-const RUN_STARTS: readonly (readonly [props: { trigger: string; via?: string }, share: number, perDay: number, person: boolean])[] = [
-  [{ trigger: 'manual', via: 'ui' }, 0.8, 3, true],
-  [{ trigger: 'manual', via: 'api' }, 0.55, 2, true],
-  [{ trigger: 'manual', via: 'mcp' }, 0.2, 1, true],
-  [{ trigger: 'schedule' }, 1, 6, false],
-  [{ trigger: 'webhook' }, 1, 3, false],
-  [{ trigger: 'monitor' }, 1, 2, false],
+/** Runs a person starts: the way, with the share of the people starting one on a working day, and how many each. */
+const PERSON_STARTS: readonly (readonly [via: string, share: number, perDay: number])[] = [
+  ['ui', 0.8, 3],
+  ['api', 0.55, 2],
+  // few people a day: below k, hidden
+  ['mcp', 0.2, 1],
+];
+/** Runs that start on their own, per day (working days and weekends): no person, counted exactly. */
+const AUTOMATIC_STARTS: readonly (readonly [trigger: string, perDay: number])[] = [
+  ['schedule', 6],
+  ['webhook', 3],
+  ['monitor', 2],
 ];
 
 /** mulberry32: a small seeded generator, so the history is the same on every load. */
@@ -95,7 +107,11 @@ export interface DemoHistoryResult {
  * Loads the demo history, or does nothing: the module is off, no profile is stored or the package is missing.
  * `today` (integer ms UTC) is for tests.
  */
-export async function loadAnalyticsDemoHistory(today = Date.now()): Promise<DemoHistoryResult | null> {
+export function loadAnalyticsDemoHistory(today = Date.now()): Promise<DemoHistoryResult | null> {
+  return exclusiveAnalytics(() => load(today));
+}
+
+async function load(today: number): Promise<DemoHistoryResult | null> {
   const profile = storedProfile();
   if (!profile || !moduleEnabled('analytics')) return null;
   const zaehlwerk = await loadZaehlwerk();
@@ -107,6 +123,7 @@ export async function loadAnalyticsDemoHistory(today = Date.now()): Promise<Demo
     database: zaehlwerkDatabase(),
     // the live options record page views from the web app's beacon only; this instance records them itself
     views: () => true,
+    identify: demoPerson,
     now: () => clock,
   });
   const result: DemoHistoryResult = { days: 0, skipped: 0, views: 0, events: 0 };
@@ -118,19 +135,24 @@ export async function loadAnalyticsDemoHistory(today = Date.now()): Promise<Demo
     for (let d = 0; d < DEMO_HISTORY_DAYS; d++) {
       const dayStart = firstDay + d * DAY_MS;
       const weekend = [0, 6].includes(new Date(dayStart).getUTCDay());
-      // a working day: most of the visitors; a weekend: too few to reach k
-      const active = VISITORS.filter(() => rand() < (weekend ? 0.3 : 0.9));
+      // a working day: most of the people; a weekend: too few to reach k
+      const active = PEOPLE.filter(() => rand() < (weekend ? 0.3 : 0.9));
+      // someone opens the home page every day: Zählwerk refuses that view on a closed day, which tells the loader to
+      // skip the day (an event without a person is not refused – it reads no salt – so it cannot tell)
+      if (active.length === 0) active.push(PEOPLE[d % PEOPLE.length]!);
       const at = () => dayStart + 8 * HOUR_MS + Math.floor(rand() * 9 * HOUR_MS);
       let open = true;
       let views = 0;
       let events = 0;
-      for (const v of active) {
-        const headers = { 'user-agent': v.ua };
+      for (const p of active) {
+        const headers = { 'user-agent': p.ua };
+        const request = { [DEMO_PERSON]: p.id } satisfies DemoRequest;
         for (const [route, share, count] of PAGES) {
-          if (!routes.has(route) || rand() >= (weekend ? share / 3 : share)) continue;
+          const first = p === active[0] && route === '/';
+          if (!routes.has(route) || (!first && rand() >= (weekend ? share / 3 : share))) continue;
           for (let i = 0; i < count && open; i++) {
             clock = at();
-            const r = await zw.record({ method: 'GET', route, status: 200, headers, remoteAddress: v.ip, at: clock });
+            const r = await zw.record({ method: 'GET', route, status: 200, headers, request, at: clock });
             if (r.recorded) views++;
             // a closed day gets no salt: nothing more is recorded for it
             else if (r.reason === 'day_closed') open = false;
@@ -138,18 +160,25 @@ export async function loadAnalyticsDemoHistory(today = Date.now()): Promise<Demo
         }
       }
       if (open && !weekend) {
-        for (const [props, share, perDay, person] of RUN_STARTS) {
-          for (const v of person ? active : [null]) {
+        for (const [via, share, perDay] of PERSON_STARTS) {
+          for (const p of active) {
             if (rand() >= share) continue;
             for (let i = 0; i < perDay; i++) {
               clock = at();
-              await zw.track('process.run_started', props, { request: v ? { headers: { 'user-agent': v.ua }, remoteAddress: v.ip } : {} });
+              await zw.track('process.run_started', { trigger: 'manual', via }, { request: { request: { [DEMO_PERSON]: p.id } satisfies DemoRequest } });
               events++;
             }
           }
         }
       }
       if (open) {
+        for (const [trigger, perDay] of AUTOMATIC_STARTS) {
+          for (let i = 0; i < perDay; i++) {
+            clock = dayStart + Math.floor(rand() * DAY_MS);
+            await zw.track('process.run_started_automatically', { trigger });
+            events++;
+          }
+        }
         result.days++;
         result.views += views;
         result.events += events;
@@ -158,6 +187,10 @@ export async function loadAnalyticsDemoHistory(today = Date.now()): Promise<Demo
       clock = Math.min(dayStart + DAY_MS + GRACE_MS, today);
       await zw.runJobs(clock);
     }
+  } catch (err) {
+    // the days closed so far stay closed (a closed day takes no event): say how far the load got
+    logger.warn({ ...result, err: (err as Error).message }, 'usage analytics: demo history loaded in part');
+    throw err;
   } finally {
     // a failure while closing the temporary instance has nothing to add to the load (or to the error that ended it)
     await zw.close().catch(() => undefined);

@@ -134,6 +134,11 @@ test.describe('usage analytics page (own server)', () => {
     await board.getByText('process.run_started', { exact: true }).first().click();
     const byTrigger = board.getByRole('table', { name: 'By trigger' });
     await expect(byTrigger.getByText('manual', { exact: true })).toBeVisible();
+    // runs that start on their own: no person, so shown on every day whatever k is
+    // opening an event filters the board by it: the filter goes before the next event is opened
+    await board.getByRole('button', { name: 'Remove filter Event: process.run_started' }).click();
+    await board.getByText('process.run_started_automatically', { exact: true }).first().click();
+    await expect(board.getByRole('rowheader', { name: 'schedule' })).toHaveCount(1, { timeout: 30_000 });
     // a page nobody opens is not listed as used, but as unused
     await board.getByRole('tab', { name: 'Unused' }).click();
     await expect(board.getByText('/plant/map', { exact: true })).toBeVisible();

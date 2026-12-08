@@ -8,10 +8,10 @@ It is a separate page so that [MODULES.md](MODULES.md) stays a reference. The sc
 
 1. Start the demo with `npm run dev:demo` and sign in as `admin`. The optional package `zaehlwerk` must be installed (the default of `npm install`).
 2. _Settings → Modules_: switch **Usage analytics** on and keep the profile `internal-betrvg`, the one recommended for employees in Germany. It shows daily figures for closed days only and leaves out every row below k = 5 distinct people on a day.
-3. Load the demo data (the Home page's **Load demo**, or `POST /api/demo/setup`). Because the module is on, this also records 28 days of invented use up to yesterday and closes each day. Do this _after_ step 2: with the module off, nothing is recorded.
+3. Load the demo data (the Home page's **Load demo**, or `POST /api/demo/setup`). Because the module is on, this also records 28 days of invented use up to yesterday and closes each day. Do this _after_ step 2: with the module off, nothing is recorded. The load takes a few seconds longer with the module on; behind a reverse proxy with a short timeout, call it directly.
 4. Open _Admin → Usage analytics_ (`/system/analytics`).
 
-**How the history is made.** The loader (`server/src/analytics/demo.ts`) opens a temporary Zählwerk instance on the same database with the live options and a clock of its own, records the days one after another and closes each one, like the job `analytics` does at midnight. The live instance and its clock are not touched. Visitors are ten invented ones, told apart by documentation addresses (RFC 5737) and invented user agents, as Zählwerk does it with no `identify`. The history is the same on every load. Loading again does nothing: a closed day gets no salt and takes no event. A day the live job closed before the demo was loaded cannot be filled in either; delete the analytics data (_Settings → Modules_) and start again.
+**How the history is made.** The loader (`server/src/analytics/demo.ts`) opens a temporary Zählwerk instance on the same database with the live options and a clock of its own, records the days one after another and closes each one, like the job `analytics` does at midnight. The live instance and its clock are not touched; switching the module, deleting the data and the job wait until the load is done. Live, Zählwerk counts a person by the user id; the demo's people are ten invented ones (`demo-person-01` …), so no user of the installation is counted. Runs that start on their own are recorded without a person, as live. The history is the same on every load. Loading again does nothing: a closed day takes no event. A day the live job closed before the demo was loaded cannot be filled in, nor can the rest of a load that failed part-way; delete the analytics data (_Settings → Modules_) and start again.
 
 ## 1. Which areas are used?
 
@@ -29,13 +29,17 @@ Limits:
 
 ![The event process.run_started by trigger and by way](images/analytics/how-runs-start.png)
 
-_Events → process.run_started_ breaks the starts down **by trigger** (`manual`, and `schedule`, `webhook` or `monitor` where they show) and **by via** (`ui`, `api`, `mcp`). In the demo: `manual` – 655 starts, 444 over the web app and 100 with an API token.
+Steward records two events. `process.run_started` is a run a person started: _Events → process.run_started_ breaks it down **by trigger** (`manual`, or `schedule` and `webhook` for _Run now_ and a webhook's test call) and **by via** (`ui`, `api`, `mcp`). `process.run_started_automatically` is a run that started on its own, by a schedule, a webhook or a monitor, broken down by trigger.
+
+![The event process.run_started_automatically by trigger](images/analytics/runs-starting-on-their-own.png)
+
+In the demo, people start runs over the web app and with API tokens; schedules start 6 runs a day, webhooks 3 and monitors 2, on every day of the 28 (168, 84 and 56).
 
 Limits:
 
-- **Starts without a person stay hidden.** A schedule, a webhook or a monitor starts a run with no request behind it, so the event has no visitor, and a row with no visitors is below k. The row's total (875 in the demo) is greater than the rows shown (655): the difference is the hidden starts. The demo records them like Steward does, so they are not shown either.
-- **Small ways stay hidden too.** Few people start a run over MCP on a day (the demo: under five), so `mcp` has no row.
-- The figures count starts, not outcomes. Debug, test and dry runs are not recorded.
+- **A start by a person counts only on days with five people.** A row of `process.run_started` follows the rule of question 1. A way few people use on a day stays hidden: few people start a run over MCP (the demo: one or two a day), so `mcp` has no row, and the row's total is greater than the rows shown.
+- **A start without a person is counted exactly**, on every day, also on a weekend: no person is behind it, so k does not apply ([ADR 0043](adr/0043-optional-usage-analytics.md)). In exchange it says nothing about who works with Steward.
+- The figures count starts, not outcomes. Debug, test and dry runs, resumed runs and sub-processes are not recorded.
 
 ## 3. How far does set-up get?
 
@@ -45,7 +49,7 @@ The steps `setup.vault_unlocked`, `setup.sso_configured`, `setup.first_platform`
 
 Limits:
 
-- **This question cannot be answered from one installation.** A step happens once, without a visitor, so it can never reach five people on a day. "No row" says only that the step either did not happen or stayed below k, which is the same picture. The administrator who set the installation up knows better than the dashboard.
+- **This question cannot be answered from one installation.** A step happens once, by one person, so it can never reach five people on a day. "No row" says only that the step either did not happen or stayed below k, which is the same picture. The administrator who set the installation up knows better than the dashboard.
 - A step taken before the module was switched on is not caught up.
 
 ## 4. What is never used?
