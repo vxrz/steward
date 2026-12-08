@@ -2,7 +2,7 @@
 
 Where Steward stands, what it deliberately does not do, and what comes next. Shipped changes are in the [CHANGELOG](../CHANGELOG.md); how it is built is in [ARCHITECTURE.md](ARCHITECTURE.md). Ideas and requests are collected as GitHub issues.
 
-_Last reviewed for 0.32.1 (December 2026)._
+_Last reviewed for 0.33.0 (December 2026)._
 
 ## What Steward is for
 
@@ -97,14 +97,14 @@ Themes of this release (details in the CHANGELOG once released):
 - **0.31.0:** access settings at creation for every item with access control ([ADR 0042](adr/0042-uniform-access-at-creation.md)), and an instance setting for who sees new items (owning teams only on new installations; upgraded ones keep showing new items to everyone until changed); a restricted price book hidden from readers outside its teams; the upgrade fixture of 0.30.0.
 - **0.32.0:** maintenance – an OpenAPI document independent of the schema compiler version, OpenTelemetry API 1.10 held back until the SDK 3 migration, the review section of AGENTS.md renamed for automatic reviewers, a fixed upgrade fixture script; the upgrade fixture of 0.31.0.
 - **0.32.1:** AWS roles work with AWS STS – Steward reads its JSON answer, too; the upgrade fixture of 0.32.0.
+- **0.33.0:** optional usage analytics with [Zählwerk](https://github.com/vxrz/zaehlwerk) ([ADR 0043](adr/0043-optional-usage-analytics.md)) – a module, off by default, that answers which areas are used, how runs start, how far set-up gets and what is never used, with a works-agreement annex and a walkthrough; a change to a machine blueprint keeps its signals; the upgrade fixture of 0.32.1.
 
 ## Next
 
-- **After 0.32.1:** part 2 of [ADR 0040](adr/0040-drafts-and-access-at-creation.md) – drafts, then publish – once it is decided; no release is planned yet – the items under _Later_ and the GitHub issues are the candidates.
+- **After 0.33.0:** part 2 of [ADR 0040](adr/0040-drafts-and-access-at-creation.md) – drafts, then publish – once it is decided; no release is planned yet – the items under _Later_ and the GitHub issues are the candidates.
 
 ## Later
 
-- **Optional usage analytics** ([ADR 0043](adr/0043-optional-usage-analytics.md), proposed; [#338](https://github.com/vxrz/steward/issues/338)–[#341](https://github.com/vxrz/steward/issues/341)): a module, off by default, that answers which areas are used, how runs start, how far set-up gets and what is never used – with [Zählwerk](https://github.com/vxrz/zaehlwerk) as an optional dependency under its `internal-betrvg` profile, once Zählwerk is released on npm.
 - **OpenTelemetry SDK 3**: move tracing (`server/src/telemetry.ts`) from `sdk-trace-base`/`sdk-trace-node` 2.x to `@opentelemetry/sdk-trace` 3.x, together with `@opentelemetry/api` 1.10 and the OTLP exporter 0.300+; until then Dependabot holds those two back, because the SDK 2.x packages accept the API below 1.10 only.
 - **Insights Hub mapping on a real tenant** ([#8](https://github.com/vxrz/Steward/issues/8)): verify the API assumptions of the Insights Hub sink check and the freshness checks against a real tenant.
 - **Accepted decision records, not built yet** – a PAM checkout for privileged identities ([ADR 0022](adr/0022-privileged-access-checkout.md)), a Steward edge runner inside an OT segment ([ADR 0023](adr/0023-edge-runner.md)) and signed releases with provenance and an update notice ([ADR 0024](adr/0024-signed-releases.md)): their open questions were decided in November 2026 (each recommended answer); built next.
