@@ -65,6 +65,7 @@ export * from './plant.js';
 export * from './plantData.js';
 export * from './plantCatalogueAccess.js';
 export * from './plantBlueprints.js';
+export * from './zodChange.js';
 export * from './plantModel.js';
 export * from './plantCollections.js';
 export * from './plantDocs.js';

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isCalendarDate } from './costPlans.js';
+import { changeOf } from './zodChange.js';
 
 /**
  * Corrective actions (ISO/IEC 27001 clause 10.2, ADR 0029 part 3, docs/COMPLIANCE.md#corrective-actions): one register
@@ -170,7 +171,7 @@ export const caActionInput = z
   })
   .strict();
 export type CaActionInput = z.input<typeof caActionInput>;
-export const caActionUpdate = caActionInput.partial().strict();
+export const caActionUpdate = changeOf(caActionInput).strict();
 
 export const caEffectivenessInput = z
   .object({
