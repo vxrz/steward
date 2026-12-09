@@ -2,11 +2,18 @@ import { Anchor, Button, Group, Paper, Stack, Text } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EdgeSuggestion, EdgeSuggestions } from '@sm/shared';
 import { get, notifyError, notifyOk, post } from '../../api';
 import { fmtNumber, fmtRelative } from '../../format';
 import { CollapsibleSection } from '../page/CollapsibleSection';
+
+/** Where the focus goes once the list has rendered without `gone`: the suggestion `next`, else the one at `index`. */
+interface FocusNext {
+  gone: string | null;
+  next: string | null;
+  index: number;
+}
 
 /**
  * The inbox of the Industrial Edge installations readout (0.25.0, ADR 0037 part 3, docs/APPLICATIONS.md#industrial-edge-devices):
@@ -18,19 +25,36 @@ export function EdgeSuggestionsSection({ canRestore }: { canRestore: boolean }) 
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['systems', 'edge-suggestions'], queryFn: () => get<EdgeSuggestions>('/systems/edge-suggestions') });
   const [busy, setBusy] = useState<string | null>(null);
+  const [focusNext, setFocusNext] = useState<FocusNext | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const cards = useRef(new Map<string, HTMLElement>());
   const e = q.data;
+  // The card goes with its buttons: the focus moves to the next suggestion's first button, or to the section's
+  // heading when it was the last one (WCAG 2.4.3). Done after the refetched list has rendered, not before: the
+  // query's new data reaches the component a task after the refetch's promise resolves, so a timer or a frame
+  // callback could still see the old cards and focus one that is about to go.
+  useEffect(() => {
+    if (!focusNext || !e) return;
+    if (focusNext.gone && e.suggestions.some((x) => x.key === focusNext.gone)) return;
+    setFocusNext(null);
+    // only where the focus was lost with the card (or the button that went), never taken from where the user moved it
+    const active = document.activeElement;
+    if (active && active !== document.body && !box.current?.contains(active)) return;
+    const list = e.suggestions;
+    const key = list.some((x) => x.key === focusNext.next) ? focusNext.next : list[Math.min(focusNext.index, list.length - 1)]?.key;
+    const card = key ? cards.current.get(key) : undefined;
+    const target =
+      card?.querySelector<HTMLElement>('button:not(:disabled)') ??
+      card?.querySelector<HTMLElement>('a[href]') ??
+      document.querySelector<HTMLElement>('[data-testid="edge-suggestions-toggle"]');
+    target?.focus();
+  }, [focusNext, e]);
   if (!e?.readout) return null;
-  // the card goes with its buttons: the focus moves to the next suggestion's first button, or to the section's
-  // heading when it was the last one (WCAG 2.4.3)
-  const keepFocus = (index: number) => {
-    const cards = box.current?.querySelectorAll<HTMLElement>('[data-testid="edge-suggestion"]') ?? [];
-    const next = cards[Math.min(index, cards.length - 1)]?.querySelector<HTMLElement>('button');
-    (next ?? document.querySelector<HTMLElement>('[data-testid="edge-suggestions-toggle"]'))?.focus();
-  };
   const act = async (s: EdgeSuggestion, what: 'confirm' | 'dismiss') => {
     setBusy(s.key);
     const index = e.suggestions.findIndex((x) => x.key === s.key);
+    // the one after it, or the one before it when it was the last
+    const next = (e.suggestions[index + 1] ?? e.suggestions[index - 1])?.key ?? null;
     try {
       await post(`/systems/edge-suggestions/${what}`, { key: s.key });
       notifyOk(t(what === 'confirm' ? 'edgeSuggestions.confirmed' : 'edgeSuggestions.dismissedOne'));
@@ -39,7 +63,7 @@ export function EdgeSuggestionsSection({ canRestore }: { canRestore: boolean }) 
         qc.invalidateQueries({ queryKey: ['system'] }),
         qc.invalidateQueries({ queryKey: ['application'] }),
       ]);
-      requestAnimationFrame(() => keepFocus(index));
+      setFocusNext({ gone: s.key, next, index });
     } catch (err) {
       notifyError(err);
     } finally {
@@ -51,7 +75,7 @@ export function EdgeSuggestionsSection({ canRestore }: { canRestore: boolean }) 
       await post('/systems/edge-suggestions/restore', {});
       notifyOk(t('edgeSuggestions.restored'));
       await qc.invalidateQueries({ queryKey: ['systems', 'edge-suggestions'] });
-      requestAnimationFrame(() => keepFocus(0));
+      setFocusNext({ gone: null, next: null, index: 0 });
     } catch (err) {
       notifyError(err);
     }
@@ -95,7 +119,16 @@ export function EdgeSuggestionsSection({ canRestore }: { canRestore: boolean }) 
           </Text>
         )}
         {e.suggestions.map((s) => (
-          <Paper key={s.key} withBorder p="sm" data-testid="edge-suggestion">
+          <Paper
+            key={s.key}
+            ref={(el: HTMLDivElement | null) => {
+              if (el) cards.current.set(s.key, el);
+              else cards.current.delete(s.key);
+            }}
+            withBorder
+            p="sm"
+            data-testid="edge-suggestion"
+          >
             <Group justify="space-between" align="flex-start" gap="sm">
               <Stack gap={2} style={{ minWidth: 0, flex: '1 1 16rem' }}>
                 <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
