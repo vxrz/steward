@@ -132,7 +132,7 @@ export async function recordRoutes(app: FastifyInstance): Promise<void> {
   app.put(
     '/records/:id/measures/:measureId',
     { config: { stepUp: namedGrantRule((req) => reviews.measureNamesOutsiders(params(req).id!, params(req).measureId!, req.body)) } },
-    async (req) => reviews.updateMeasure(params(req).id!, params(req).measureId!, reviews.measureInput.partial().strict().parse(req.body)),
+    async (req) => reviews.updateMeasure(params(req).id!, params(req).measureId!, reviews.measureChange.parse(req.body)),
   );
   app.delete('/records/:id/measures/:measureId', async (req) => reviews.deleteMeasure(params(req).id!, params(req).measureId!));
   app.get('/records/:id/timeline', async (req) => {

@@ -20,6 +20,7 @@ import {
   type PlantCataloguePermission,
   type PlantDataPoint,
   type PlantInterface,
+  changeOf,
 } from '@sm/shared';
 import { db } from '../db.js';
 import { audit } from '../audit.js';
@@ -81,7 +82,7 @@ export const signalInput = z
   })
   .strict();
 
-export const signalUpdate = signalInput.omit({ id: true }).partial();
+export const signalUpdate = changeOf(signalInput.omit({ id: true }));
 
 export const blueprintInput = z
   .object({
@@ -95,7 +96,7 @@ export const blueprintInput = z
   .strict();
 
 /** A change gives the keys it changes; `signals`, when given, is the whole list (its order too). */
-export const blueprintUpdate = blueprintInput.omit({ id: true }).partial().strict();
+export const blueprintUpdate = changeOf(blueprintInput.omit({ id: true })).strict();
 
 export const mappingInput = z.object({ dataPoints: z.array(z.string().trim().min(1).max(120)).max(L.pointsPerSignal) }).strict();
 export const mappingAdd = z.object({ dataPoint: z.string().trim().min(1).max(120) }).strict();

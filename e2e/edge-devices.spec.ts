@@ -33,7 +33,10 @@ test.describe('edge devices', () => {
     productId = products.items.find((x) => x.key === 'machine-measurements')!.id;
   });
 
-  test('the Industrial Edge suggestions: dismissed, suggested again – nothing recorded on its own', async ({ page }) => {
+  test('the Industrial Edge suggestions: dismissed, suggested again – nothing recorded on its own', async ({ page, apiAs }) => {
+    // independent of an earlier attempt (a retry after a failure): what it dismissed is suggested again
+    const restored = await (await apiAs('admin')).post('/api/systems/edge-suggestions/restore', { data: {} });
+    expect(restored.ok(), await restored.text()).toBe(true);
     await page.goto('/systems');
     const inbox = page.getByTestId('edge-suggestions');
     await expect(inbox).toBeVisible();
@@ -50,6 +53,8 @@ test.describe('edge devices', () => {
     await inbox.getByRole('button', { name: 'Suggest dismissed ones again' }).click();
     await expect(page.getByText('The dismissed suggestions are suggested again')).toBeVisible();
     await expect(databus).toBeVisible();
+    // the button went: the focus is on the first suggestion's first button
+    await expect(inbox.getByTestId('edge-suggestion').first().getByRole('button').first()).toBeFocused();
     await page.setViewportSize({ width: 390, height: 844 });
     await expectNoHorizontalScroll(page);
   });
