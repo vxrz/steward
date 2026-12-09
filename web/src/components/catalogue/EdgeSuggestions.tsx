@@ -8,8 +8,12 @@ import { get, notifyError, notifyOk, post } from '../../api';
 import { fmtNumber, fmtRelative } from '../../format';
 import { CollapsibleSection } from '../page/CollapsibleSection';
 
-/** Where the focus goes once the list has rendered without `gone`: the suggestion `next`, else the one at `index`. */
+/**
+ * Where the focus goes once the list fetched after the change (`since`) has rendered: the suggestion `next`, else the one
+ * at `index`. Nothing moves while that list still has `gone`.
+ */
 interface FocusNext {
+  since: number;
   gone: string | null;
   next: string | null;
   index: number;
@@ -34,10 +38,12 @@ export function EdgeSuggestionsSection({ canRestore }: { canRestore: boolean }) 
   // query's new data reaches the component a task after the refetch's promise resolves, so a timer or a frame
   // callback could still see the old cards and focus one that is about to go.
   useEffect(() => {
-    if (!focusNext || !e) return;
-    if (focusNext.gone && e.suggestions.some((x) => x.key === focusNext.gone)) return;
+    // only the list fetched after the change; then it is done either way, so nothing moves the focus later
+    if (!focusNext || !e || q.dataUpdatedAt < focusNext.since) return;
     setFocusNext(null);
-    // only where the focus was lost with the card (or the button that went), never taken from where the user moved it
+    if (focusNext.gone && e.suggestions.some((x) => x.key === focusNext.gone)) return;
+    // only where the focus was lost with the card (or the button that went): on the page itself or in the list,
+    // never taken from a control elsewhere the user moved it to
     const active = document.activeElement;
     if (active && active !== document.body && !box.current?.contains(active)) return;
     const list = e.suggestions;
@@ -48,8 +54,9 @@ export function EdgeSuggestionsSection({ canRestore }: { canRestore: boolean }) 
       card?.querySelector<HTMLElement>('a[href]') ??
       document.querySelector<HTMLElement>('[data-testid="edge-suggestions-toggle"]');
     target?.focus();
-  }, [focusNext, e]);
+  }, [focusNext, e, q.dataUpdatedAt]);
   if (!e?.readout) return null;
+  const fresh = (since: number) => (qc.getQueryState(['systems', 'edge-suggestions'])?.dataUpdatedAt ?? 0) >= since;
   const act = async (s: EdgeSuggestion, what: 'confirm' | 'dismiss') => {
     setBusy(s.key);
     const index = e.suggestions.findIndex((x) => x.key === s.key);
@@ -57,13 +64,15 @@ export function EdgeSuggestionsSection({ canRestore }: { canRestore: boolean }) 
     const next = (e.suggestions[index + 1] ?? e.suggestions[index - 1])?.key ?? null;
     try {
       await post(`/systems/edge-suggestions/${what}`, { key: s.key });
+      const since = Date.now();
       notifyOk(t(what === 'confirm' ? 'edgeSuggestions.confirmed' : 'edgeSuggestions.dismissedOne'));
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['systems'] }),
         qc.invalidateQueries({ queryKey: ['system'] }),
         qc.invalidateQueries({ queryKey: ['application'] }),
       ]);
-      setFocusNext({ gone: s.key, next, index });
+      // a refetch that failed leaves the focus alone (the list is the one from before)
+      if (fresh(since)) setFocusNext({ since, gone: s.key, next, index });
     } catch (err) {
       notifyError(err);
     } finally {
@@ -73,9 +82,10 @@ export function EdgeSuggestionsSection({ canRestore }: { canRestore: boolean }) 
   const restore = async () => {
     try {
       await post('/systems/edge-suggestions/restore', {});
+      const since = Date.now();
       notifyOk(t('edgeSuggestions.restored'));
       await qc.invalidateQueries({ queryKey: ['systems', 'edge-suggestions'] });
-      setFocusNext({ gone: null, next: null, index: 0 });
+      if (fresh(since)) setFocusNext({ since, gone: null, next: null, index: 0 });
     } catch (err) {
       notifyError(err);
     }
