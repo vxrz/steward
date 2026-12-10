@@ -647,6 +647,22 @@ describe.each(versions)('upgrade from %s', (version) => {
     if (pending.length) expect(entries[0].details.migrations).toEqual(pending);
   });
 
+  it('leaves usage analytics off, without a profile and without tables of its own (0.33.0, ADR 0043)', async () => {
+    const analytics = (await admin('GET', '/settings/modules')).modules.find((m: { id: string }) => m.id === 'analytics');
+    expect(analytics).toMatchObject({ enabled: false, profile: null, cleanupBlocked: false });
+    expect((await admin.download('/analytics/dashboard.js')).status).toBe(404);
+    const d = new Db(pg ? { ...pg, lock: false } : sqlite, { migrate: false });
+    try {
+      const tables =
+        d.dialect === 'postgres'
+          ? d.all<{ name: string }>('SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema()')
+          : d.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'");
+      expect(tables.map((t) => t.name).filter((n) => n.startsWith('zw_'))).toEqual([]);
+    } finally {
+      d.close();
+    }
+  });
+
   it('keeps runs forever when the old version never limited them (default 400 days only for new installations, 0.2.4)', async () => {
     // installations from 0.2.4 on started with 400 days and keep them; older ones never limited runs
     const [major, minor, patch] = version.slice(1).split('.').map(Number) as [number, number, number];

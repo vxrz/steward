@@ -54,6 +54,7 @@ Each folder holds a Steward data folder written by a released version, used by
 | `v0.30.0/` | v0.30.0 (`9d293a5`)                                                 | 2026-11-26, demo data plus the content below |
 | `v0.31.0/` | v0.31.0 (`2494ead`)                                                 | 2026-11-26, demo data plus the content below |
 | `v0.32.0/` | v0.32.0 (`e991f5f`)                                                 | 2026-12-03, demo data plus the content below |
+| `v0.32.1/` | v0.32.1 (`2def0b2`)                                                 | 2026-12-03, demo data plus the content below |
 
 **Nothing here is secret.** The vault (`datadir/vault.json`), the installation's Ed25519 signing
 key and HMAC audit key wrapped in it, and the encrypted platform credentials in the database are

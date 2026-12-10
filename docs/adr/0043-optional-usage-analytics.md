@@ -1,8 +1,8 @@
 # 0043. Optional usage analytics with Zählwerk: a module, off by default
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
-- **Since:** –
+- **Since:** 0.33.0
 
 ## Context
 
@@ -51,6 +51,7 @@ Steward has no usage analytics. [ARCHITECTURE.md](../ARCHITECTURE.md) says nothi
 - **Installation:**
   - `npm ci` installs it by default, in the Dockerfile and in CI;
   - `npm ci --omit=optional` leaves it out;
+  - the desktop executable leaves it out: Zählwerk reads its profiles, migrations and dashboard from files next to its modules, which a single-file executable does not have (0.33.0);
   - it must have no install scripts (`scripts/install-scripts.mjs --check`).
 - **Probe.** At start-up, the server probes for it with `await import('zaehlwerk')`. Dynamic imports do not count for `check:imports`. If it is missing, the module is not offered, and Settings → Modules says why.
 - **Routes.** When the package is present and `SM_ANALYTICS` is not `off`, Steward registers its own routes under `/api/analytics/*` at boot.

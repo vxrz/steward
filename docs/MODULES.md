@@ -111,7 +111,7 @@ Usage analytics answers four questions: which areas are used, how runs start (by
 
 **Off by default, and offered only when**
 
-- the optional package `zaehlwerk` is installed – `npm ci` and the container image install it, `npm ci --omit=optional` leaves it out;
+- the optional package `zaehlwerk` is installed – `npm ci` and the container image install it, `npm ci --omit=optional` leaves it out, and the desktop executable does not contain it;
 - `SM_ANALYTICS` is not `off` ([CONFIGURATION.md](CONFIGURATION.md));
 - the profile the operator pinned (`SM_ANALYTICS_PROFILE`) matches the stored one.
 
